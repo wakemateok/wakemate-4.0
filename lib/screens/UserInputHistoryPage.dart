@@ -1,13 +1,16 @@
 import 'package:my_app/widgets/taipei_datetime_picker.dart';
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:my_app/api/authenticated_http.dart' as http;
 import 'package:my_app/services/recommendation_invalidation.dart';
 import 'package:my_app/api/day_record_replacement.dart';
+import 'package:my_app/api/record_sync.dart';
 import 'package:intl/intl.dart';
 import 'package:my_app/api/taipei_time.dart';
+import 'package:my_app/config/app_release.dart';
+import 'package:my_app/utils/coffee_stick_labels.dart';
 import 'package:my_app/gen_l10n/app_localizations.dart';
 
 class UserHistoryData {
@@ -29,12 +32,16 @@ class UserInputHistoryPage extends StatefulWidget {
   final String userId;
   final DateTime selectedDate;
   final http.Client? client;
+  final VoidCallback? onDataChanged;
+  final VoidCallback? onWriteUnconfirmed;
 
   const UserInputHistoryPage({
     super.key,
     required this.userId,
     required this.selectedDate,
     this.client,
+    this.onDataChanged,
+    this.onWriteUnconfirmed,
   });
 
   @override
@@ -100,7 +107,7 @@ class _UserInputHistoryPageState extends State<UserInputHistoryPage> {
       return 'Jumlah kafein per catatan harus 1-$_maxSingleCaffeineMg mg. Jika memang lebih tinggi, pisahkan menjadi beberapa catatan atau periksa kembali input.';
     }
     if (_isZh) {
-      return '單筆咖啡因含量需介於 1-$_maxSingleCaffeineMg mg；若真的超過，請拆成多筆或確認是否輸入錯誤。';
+      return '每筆限 1 到 $_maxSingleCaffeineMg mg。請看看份量或數字有沒有填錯。';
     }
     return 'Caffeine amount must be 1-$_maxSingleCaffeineMg mg per entry. If it is higher, split it into multiple records or check the input.';
   }
@@ -115,7 +122,13 @@ class _UserInputHistoryPageState extends State<UserInputHistoryPage> {
     return 'Time range cannot be longer than $_maxRecordDurationHours hours.';
   }
 
-  String _localizedDrinkHistoryName(String rawName) {
+  String _localizedDrinkHistoryName(String rawName, num? amount) {
+    final stick = localizedStickHistory(
+      rawName,
+      AppLocalizations.of(context)!,
+      amount: amount,
+    );
+    if (stick != null) return stick;
     if (_isZh || rawName.trim().isEmpty) return rawName;
 
     final replacements =
@@ -217,38 +230,8 @@ class _UserInputHistoryPageState extends State<UserInputHistoryPage> {
     controller.text = DateFormat('yyyy-MM-dd HH:mm').format(selected);
   }
 
-  Future<List<Map<String, dynamic>>> _fetchData(String endpoint) async {
-    final url = '$baseUrl/$endpoint/?user_id=${widget.userId}';
-    final response = await _client
-        .get(Uri.parse(url))
-        .timeout(const Duration(seconds: 60));
-
-    if (response.statusCode != 200) throw StateError('history_load_failed');
-
-    final decoded = json.decode(utf8.decode(response.bodyBytes));
-    if (decoded is! List) {
-      throw const FormatException('Invalid history response');
-    }
-
-    final rows =
-        decoded.map((item) {
-          if (item is! Map) {
-            throw const FormatException('Invalid history record');
-          }
-          return item.map((key, value) => MapEntry(key.toString(), value));
-        }).toList();
-    if (rows.any((row) => row['user_id']?.toString() != widget.userId)) {
-      throw StateError('unexpected_record_owner');
-    }
-    return rows
-        .where(
-          (row) =>
-              row['is_active'] != false &&
-              row['deleted_at'] == null &&
-              row['invalidated_at'] == null,
-        )
-        .toList();
-  }
+  Future<List<Map<String, dynamic>>> _fetchData(String endpoint) =>
+      activeRecords(_client, Uri.parse('$baseUrl/$endpoint/'), widget.userId);
 
   int _compareByDateDesc(
     Map<String, dynamic> a,
@@ -287,106 +270,130 @@ class _UserInputHistoryPageState extends State<UserInputHistoryPage> {
     );
   }
 
-  Future<bool> _updateEntry({
-    required String endpoint,
-    required int id,
-    required Map<String, dynamic> payload,
+  Future<void> _showRecordDialog({
+    required String title,
+    required Widget content,
+    required Future<http.Response?> Function() send,
+    bool deleting = false,
   }) async {
     final l10n = AppLocalizations.of(context)!;
-    try {
-      final response = await _client
-          .put(
-            Uri.parse('$baseUrl/$endpoint/$id'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode(payload),
-          )
-          .timeout(const Duration(seconds: 90));
-
-      if (response.statusCode == 200) {
-        await invalidateFutureRecommendations(userId: widget.userId);
-        _showSnackBar(l10n.updated, color: _accentColor);
-        _refreshHistoryWithSetState();
-        return true;
-      }
-
-      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      final detail = decoded is Map ? decoded['detail'] : null;
-      final code =
-          detail is Map ? detail['type']?.toString() : detail?.toString();
-      if (code == 'periods_overlap' || code == 'sleep_wake_overlap') {
-        _showSnackBar(
-          recordSaveErrorText(
-            RecordSaveException(
-              code!,
-              detail is Map ? Map<String, dynamic>.from(detail) : null,
-            ),
-            l10n,
-          ),
-        );
-      } else {
-        _showSnackBar('${l10n.updateFailed}: ${response.statusCode}');
-      }
-      return false;
-    } catch (e) {
-      _showSnackBar('${l10n.updateFailed}: ${l10n.networkError}');
-      return false;
-    }
-  }
-
-  Future<void> _deleteEntry({required String endpoint, required int id}) async {
-    final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showDialog<bool>(
+    final userId = widget.userId;
+    var unconfirmed = false;
+    final route = DialogRoute<bool>(
       context: context,
+      barrierDismissible: false,
       builder:
-          (dialogContext) => AlertDialog(
-            title: Text(l10n.confirmDelete),
-            content: Text(l10n.deleteConfirmMessage),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: Text(l10n.cancel),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.redAccent,
-                ),
-                onPressed: () => Navigator.pop(dialogContext, true),
-                child: Text(l10n.delete),
-              ),
-            ],
+          (_) => _HistoryDialog(
+            title: title,
+            content: content,
+            send: () async {
+              // If both the write and its verification failed, closing the
+              // dialog only discards the draft, not the possible server edit.
+              unconfirmed = true;
+              final result = await send();
+              unconfirmed = false;
+              return result;
+            },
+            deleting: deleting,
           ),
     );
-
-    if (confirmed != true) return;
-
-    try {
-      final response = await _client
-          .delete(Uri.parse('$baseUrl/$endpoint/$id'))
-          .timeout(const Duration(seconds: 90));
-
-      if (response.statusCode == 200) {
-        await invalidateFutureRecommendations(userId: widget.userId);
-        _showSnackBar(l10n.deleted, color: _accentColor);
-        _refreshHistoryWithSetState();
-      } else {
-        _showSnackBar('${l10n.deleteFailed}: ${response.statusCode}');
-      }
-    } catch (e) {
-      _showSnackBar('${l10n.deleteFailed}: ${l10n.networkError}');
+    final changed = await Navigator.of(
+      context,
+      rootNavigator: true,
+    ).push(route);
+    if (unconfirmed && changed != true && mounted) {
+      widget.onWriteUnconfirmed?.call();
+      _refreshHistoryWithSetState();
+      await invalidateFutureRecommendations(userId: userId);
+    } else if (changed == true && mounted) {
+      widget.onDataChanged?.call();
+      await invalidateFutureRecommendations(userId: userId);
+      _showSnackBar(
+        deleting ? l10n.deleted : l10n.updated,
+        color: _accentColor,
+      );
+      _refreshHistoryWithSetState();
     }
+    // A pop resolves before the closing transition detaches the text fields.
+    await route.completed;
+  }
+
+  Future<void> _deleteEntry({required String endpoint, required int id}) {
+    final l10n = AppLocalizations.of(context)!;
+    return _showRecordDialog(
+      title: l10n.confirmDelete,
+      content: Text(l10n.deleteConfirmMessage),
+      deleting: true,
+      send: () => _writeEntry(endpoint: endpoint, id: id),
+    );
+  }
+
+  final _operation = RecordOperation();
+
+  Future<http.Response> _writeEntry({
+    required String endpoint,
+    required int id,
+    Map<String, dynamic>? payload,
+  }) {
+    final collection = Uri.parse('$baseUrl/$endpoint/');
+    return writeRecord(
+      client: _client,
+      collection: collection,
+      userId: widget.userId,
+      id: id,
+      operationKey: _operation.keyFor(
+        collection.resolve('$id'),
+        jsonEncode(payload),
+      ),
+      payload: payload,
+      onStale: () async {
+        if (!mounted) return;
+        widget.onDataChanged?.call();
+        _refreshHistoryWithSetState();
+        await invalidateFutureRecommendations(userId: widget.userId);
+      },
+    );
   }
 
   Widget _buildDateTimeField({
     required TextEditingController controller,
     required String label,
+    String? futureError,
+    TextEditingController? periodStart,
+    bool showHelper = true,
   }) {
     final l10n = AppLocalizations.of(context)!;
-    return TextField(
+    return TextFormField(
       controller: controller,
       keyboardType: TextInputType.datetime,
+      textInputAction: TextInputAction.done,
+      maxLines: null,
+      inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
+      validator: (value) {
+        final time = _parseInputDateTime(value ?? '');
+        if (time == null) return l10n.invalidDateTimeFormat;
+        if (futureError != null &&
+            AppRelease.protocol == 'pvtb' &&
+            isFutureTaipeiMinute(time)) {
+          return futureError;
+        }
+        if (periodStart != null) {
+          final start = _parseInputDateTime(periodStart.text);
+          if (start != null) {
+            if (!time.isAfter(start)) return l10n.endAfterStart;
+            if (time.difference(start).inMinutes >
+                _maxRecordDurationHours * 60) {
+              return _recordTooLongMessage;
+            }
+          }
+        }
+        return null;
+      },
       decoration: InputDecoration(
         labelText: label,
-        helperText: l10n.dateTimeHelper,
+        errorMaxLines: 4,
+        helperText: showHelper ? l10n.dateTimeHelper : null,
+        helperMaxLines: 6,
         border: const OutlineInputBorder(),
         suffixIcon: IconButton(
           tooltip: l10n.chooseDateTime,
@@ -397,170 +404,52 @@ class _UserInputHistoryPageState extends State<UserInputHistoryPage> {
     );
   }
 
-  Future<void> _showSleepEditDialog(Map<String, dynamic> item) async {
+  Future<void> _showPeriodEditDialog(
+    Map<String, dynamic> item, {
+    required bool sleep,
+  }) async {
     final l10n = AppLocalizations.of(context)!;
     final id = item['id'] as int?;
     if (id == null) return;
-
+    final startKey = sleep ? 'sleep_start_time' : 'target_start_time';
+    final endKey = sleep ? 'sleep_end_time' : 'target_end_time';
+    final label = sleep ? l10n.actualSleepPeriod : l10n.targetWakePeriod;
     final startController = TextEditingController(
-      text: _formatForInput(
-        _parseAndLocalize(item['sleep_start_time'] as String?),
-      ),
+      text: _formatForInput(_parseAndLocalize(item[startKey] as String?)),
     );
     final endController = TextEditingController(
-      text: _formatForInput(
-        _parseAndLocalize(item['sleep_end_time'] as String?),
-      ),
+      text: _formatForInput(_parseAndLocalize(item[endKey] as String?)),
     );
 
-    await showDialog<void>(
-      context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            title: Text('${l10n.edit} ${l10n.actualSleepPeriod}'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildDateTimeField(
-                    controller: startController,
-                    label: l10n.startTime,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildDateTimeField(
-                    controller: endController,
-                    label: l10n.endTime,
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(l10n.cancel),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final start = _parseInputDateTime(startController.text);
-                  final end = _parseInputDateTime(endController.text);
-                  if (start == null || end == null) {
-                    _showSnackBar(l10n.invalidDateTimeFormat);
-                    return;
-                  }
-                  if (!end.isAfter(start)) {
-                    _showSnackBar(l10n.endAfterStart);
-                    return;
-                  }
-                  if (end.difference(start).inMinutes >
-                      _maxRecordDurationHours * 60) {
-                    _showSnackBar(_recordTooLongMessage);
-                    return;
-                  }
-
-                  Navigator.pop(dialogContext);
-                  await _updateEntry(
-                    endpoint: 'users_sleep',
-                    id: id,
-                    payload: {
-                      'sleep_start_time': _formatToApiTimestamp(
-                        startController.text,
-                      ),
-                      'sleep_end_time': _formatToApiTimestamp(
-                        endController.text,
-                      ),
-                    },
-                  );
-                },
-                child: Text(l10n.save),
-              ),
-            ],
+    await _showRecordDialog(
+      title: '${l10n.edit} $label',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildDateTimeField(
+            controller: startController,
+            label: l10n.startTime,
+            showHelper: false,
+          ),
+          const SizedBox(height: 16),
+          _buildDateTimeField(
+            controller: endController,
+            label: l10n.endTime,
+            periodStart: startController,
+            futureError: sleep ? l10n.studyFutureSleep : null,
+          ),
+        ],
+      ),
+      send:
+          () => _writeEntry(
+            endpoint: sleep ? 'users_sleep' : 'users_wake',
+            id: id,
+            payload: {
+              startKey: _formatToApiTimestamp(startController.text),
+              endKey: _formatToApiTimestamp(endController.text),
+            },
           ),
     );
-
-    startController.dispose();
-    endController.dispose();
-  }
-
-  Future<void> _showWakeEditDialog(Map<String, dynamic> item) async {
-    final l10n = AppLocalizations.of(context)!;
-    final id = item['id'] as int?;
-    if (id == null) return;
-
-    final startController = TextEditingController(
-      text: _formatForInput(
-        _parseAndLocalize(item['target_start_time'] as String?),
-      ),
-    );
-    final endController = TextEditingController(
-      text: _formatForInput(
-        _parseAndLocalize(item['target_end_time'] as String?),
-      ),
-    );
-
-    await showDialog<void>(
-      context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            title: Text('${l10n.edit} ${l10n.targetWakePeriod}'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildDateTimeField(
-                    controller: startController,
-                    label: l10n.startTime,
-                  ),
-                  const SizedBox(height: 16),
-                  _buildDateTimeField(
-                    controller: endController,
-                    label: l10n.endTime,
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(l10n.cancel),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final start = _parseInputDateTime(startController.text);
-                  final end = _parseInputDateTime(endController.text);
-                  if (start == null || end == null) {
-                    _showSnackBar(l10n.invalidDateTimeFormat);
-                    return;
-                  }
-                  if (!end.isAfter(start)) {
-                    _showSnackBar(l10n.endAfterStart);
-                    return;
-                  }
-                  if (end.difference(start).inMinutes >
-                      _maxRecordDurationHours * 60) {
-                    _showSnackBar(_recordTooLongMessage);
-                    return;
-                  }
-
-                  Navigator.pop(dialogContext);
-                  await _updateEntry(
-                    endpoint: 'users_wake',
-                    id: id,
-                    payload: {
-                      'target_start_time': _formatToApiTimestamp(
-                        startController.text,
-                      ),
-                      'target_end_time': _formatToApiTimestamp(
-                        endController.text,
-                      ),
-                    },
-                  );
-                },
-                child: Text(l10n.save),
-              ),
-            ],
-          ),
-    );
-
     startController.dispose();
     endController.dispose();
   }
@@ -569,91 +458,87 @@ class _UserInputHistoryPageState extends State<UserInputHistoryPage> {
     final l10n = AppLocalizations.of(context)!;
     final id = item['id'] as int?;
     if (id == null) return;
-
     final timeController = TextEditingController(
       text: _formatForInput(
         _parseAndLocalize(item['taking_timestamp'] as String?),
       ),
     );
-    final nameController = TextEditingController(
-      text: (item['drink_name'] ?? '').toString(),
-    );
+    final originalName = (item['drink_name'] ?? '').toString();
+    final displayName =
+        localizedStickHistory(
+          originalName,
+          l10n,
+          amount: num.tryParse(item['caffeine_amount'].toString()),
+        ) ??
+        originalName;
+    final nameController = TextEditingController(text: displayName);
     final amountController = TextEditingController(
       text: (item['caffeine_amount'] ?? '').toString(),
     );
 
-    await showDialog<void>(
-      context: context,
-      builder:
-          (dialogContext) => AlertDialog(
-            title: Text('${l10n.edit} ${l10n.caffeineLog}'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: nameController,
-                    decoration: InputDecoration(
-                      labelText: l10n.drinkName,
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: amountController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: l10n.caffeineAmountMg,
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildDateTimeField(
-                    controller: timeController,
-                    label: l10n.drinkingTime,
-                  ),
-                ],
-              ),
+    await _showRecordDialog(
+      title: '${l10n.edit} ${l10n.caffeineLog}',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextFormField(
+            controller: nameController,
+            validator:
+                (value) =>
+                    (value ?? '').trim().isEmpty
+                        ? l10n.drinkNameRequired
+                        : null,
+            decoration: InputDecoration(
+              labelText: l10n.drinkName,
+              errorMaxLines: 3,
+              border: const OutlineInputBorder(),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(l10n.cancel),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final amount = int.tryParse(amountController.text.trim());
-                  final time = _parseInputDateTime(timeController.text);
-                  if (nameController.text.trim().isEmpty) return;
-                  if (amount == null || amount <= 0) return;
-                  if (amount > _maxSingleCaffeineMg) {
-                    _showSnackBar(_caffeineOutOfRangeMessage);
-                    return;
-                  }
-                  if (time == null) {
-                    _showSnackBar(l10n.invalidDateTimeFormat);
-                    return;
-                  }
-
-                  Navigator.pop(dialogContext);
-                  await _updateEntry(
-                    endpoint: 'users_intake',
-                    id: id,
-                    payload: {
-                      'drink_name': nameController.text.trim(),
-                      'caffeine_amount': amount,
-                      'taking_timestamp': _formatToApiTimestamp(
-                        timeController.text,
-                      ),
-                    },
-                  );
-                },
-                child: Text(l10n.save),
-              ),
-            ],
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: amountController,
+            keyboardType: TextInputType.number,
+            validator: (value) {
+              final amount = int.tryParse(value?.trim() ?? '');
+              if (amount == null || amount <= 0) {
+                return l10n.enterPositiveCaffeine;
+              }
+              return amount > _maxSingleCaffeineMg
+                  ? _caffeineOutOfRangeMessage
+                  : null;
+            },
+            decoration: InputDecoration(
+              labelText: l10n.caffeineAmountMg,
+              errorMaxLines: 5,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _buildDateTimeField(
+            controller: timeController,
+            label: l10n.drinkingTime,
+            futureError: l10n.studyFutureIntake,
+          ),
+        ],
+      ),
+      send:
+          () => _writeEntry(
+            endpoint: 'users_intake',
+            id: id,
+            payload: {
+              'drink_name':
+                  nameController.text == displayName
+                      ? stickNameForAmount(
+                        originalName,
+                        int.parse(amountController.text.trim()),
+                        l10n,
+                      )
+                      : nameController.text.trim(),
+              'caffeine_amount': int.parse(amountController.text.trim()),
+              'taking_timestamp': _formatToApiTimestamp(timeController.text),
+            },
           ),
     );
-
     timeController.dispose();
     nameController.dispose();
     amountController.dispose();
@@ -846,7 +731,7 @@ class _UserInputHistoryPageState extends State<UserInputHistoryPage> {
         ),
         if (id != null)
           _buildActions(
-            onEdit: () => _showSleepEditDialog(item),
+            onEdit: () => _showPeriodEditDialog(item, sleep: true),
             onDelete: () => _deleteEntry(endpoint: 'users_sleep', id: id),
           ),
       ],
@@ -877,7 +762,7 @@ class _UserInputHistoryPageState extends State<UserInputHistoryPage> {
         ),
         if (id != null)
           _buildActions(
-            onEdit: () => _showWakeEditDialog(item),
+            onEdit: () => _showPeriodEditDialog(item, sleep: false),
             onDelete: () => _deleteEntry(endpoint: 'users_wake', id: id),
           ),
       ],
@@ -892,6 +777,7 @@ class _UserInputHistoryPageState extends State<UserInputHistoryPage> {
     final amount = item['caffeine_amount'] ?? 'N/A';
     final name = _localizedDrinkHistoryName(
       (item['drink_name'] ?? '').toString(),
+      num.tryParse(amount.toString()),
     );
     final id = item['id'] as int?;
 
@@ -1051,6 +937,158 @@ class _UserInputHistoryPageState extends State<UserInputHistoryPage> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _HistoryDialog extends StatefulWidget {
+  const _HistoryDialog({
+    required this.title,
+    required this.content,
+    required this.send,
+    required this.deleting,
+  });
+
+  final String title;
+  final Widget content;
+  final Future<http.Response?> Function() send;
+  final bool deleting;
+
+  @override
+  State<_HistoryDialog> createState() => _HistoryDialogState();
+}
+
+class _HistoryDialogState extends State<_HistoryDialog> {
+  final _form = GlobalKey<FormState>();
+  final _notice = GlobalKey();
+  bool _sending = false;
+  String? _error;
+
+  String _failureText(http.Response response, AppLocalizations l10n) {
+    if (response.statusCode == 409) {
+      return recordSaveErrorText(
+        const RecordSaveException('record_version_conflict'),
+        l10n,
+      );
+    }
+    if (widget.deleting) return l10n.deleteFailed;
+    // Only known validation errors have user-facing translations.
+    if (response.statusCode >= 400 && response.statusCode < 500) {
+      try {
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        final detail = decoded is Map ? decoded['detail'] : null;
+        final code = detail is Map ? detail['type'] : detail;
+        if (code == 'periods_overlap' || code == 'sleep_wake_overlap') {
+          return recordSaveErrorText(
+            RecordSaveException(
+              code as String,
+              detail is Map ? Map<String, dynamic>.from(detail) : null,
+            ),
+            l10n,
+          );
+        }
+      } on FormatException {
+        return l10n.updateFailed;
+      }
+    }
+    return l10n.updateFailed;
+  }
+
+  Future<void> _submit() async {
+    if (_sending || !_form.currentState!.validate()) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    final l10n = AppLocalizations.of(context)!;
+    String failure;
+    try {
+      final response = await widget.send().timeout(const Duration(seconds: 90));
+      if (!mounted) return;
+      if (response == null || response.statusCode == 200) {
+        Navigator.of(context).pop(true);
+        return;
+      }
+      failure = _failureText(response, l10n);
+    } catch (_) {
+      failure = widget.deleting ? l10n.deleteFailed : l10n.updateFailed;
+    }
+    if (!mounted) return;
+    setState(() {
+      _sending = false;
+      _error = failure;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final location = _notice.currentContext;
+      if (location != null) Scrollable.ensureVisible(location);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return PopScope(
+      canPop: !_sending,
+      child: AlertDialog(
+        scrollable: true,
+        title: Text(widget.title),
+        content: Form(
+          key: _form,
+          onChanged: () {
+            if (_error != null) setState(() => _error = null);
+          },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ExcludeFocus(
+                excluding: _sending,
+                child: AbsorbPointer(
+                  absorbing: _sending,
+                  child: widget.content,
+                ),
+              ),
+              if (_error != null)
+                Semantics(
+                  key: _notice,
+                  liveRegion: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _sending ? null : () => Navigator.of(context).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            style:
+                widget.deleting
+                    ? FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.error,
+                    )
+                    : null,
+            onPressed: _sending ? null : _submit,
+            child:
+                _sending
+                    ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                    : Text(widget.deleting ? l10n.delete : l10n.save),
+          ),
+        ],
       ),
     );
   }

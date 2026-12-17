@@ -8,7 +8,13 @@ import 'package:my_app/gen_l10n/app_localizations.dart';
 class SettingsPage extends StatefulWidget {
   final String userId;
   final http.Client? client;
-  const SettingsPage({super.key, required this.userId, this.client});
+  final VoidCallback? onDataChanged;
+  const SettingsPage({
+    super.key,
+    required this.userId,
+    this.client,
+    this.onDataChanged,
+  });
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -166,6 +172,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
       if (res.statusCode == 200 || res.statusCode == 201) {
         _existingRecordId = widget.userId;
+        widget.onDataChanged?.call();
       }
 
       if (res.statusCode == 200 || res.statusCode == 201) {

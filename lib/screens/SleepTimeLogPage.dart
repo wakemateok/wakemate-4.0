@@ -1,7 +1,11 @@
 import 'package:my_app/widgets/taipei_datetime_picker.dart';
+import 'package:my_app/widgets/record_styles.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter/material.dart';
+import 'package:my_app/config/app_release.dart';
 import 'package:intl/intl.dart';
 import 'package:my_app/api/day_record_replacement.dart';
+import 'package:my_app/api/record_sync.dart';
 import 'package:my_app/api/taipei_time.dart';
 import 'package:my_app/gen_l10n/app_localizations.dart';
 import 'package:my_app/api/authenticated_http.dart' as http;
@@ -10,12 +14,14 @@ class ActualSleepTimePage extends StatefulWidget {
   final String userId;
   final DateTime selectedDate;
   final http.Client? client;
+  final List<int> Function(DateTime)? originalIds;
 
   const ActualSleepTimePage({
     super.key,
     required this.userId,
     required this.selectedDate,
     this.client,
+    this.originalIds,
   });
 
   @override
@@ -27,8 +33,9 @@ class _ActualSleepTimePageState extends State<ActualSleepTimePage> {
   final TextEditingController sleepEndController = TextEditingController();
 
   final String baseUrl = 'https://wakemate-api-4-0-qtgs.onrender.com';
-  final Color _primaryColor = const Color(0xFF4B6B7A);
-  final Color _accentColor = const Color(0xFF8BB9A1);
+  final _operation = RecordOperation();
+  final Color _primaryColor = RecordStyles.primary;
+  final Color _accentColor = RecordStyles.accent;
   final Color _bgLight = const Color(0xFFF9F9F7);
   static const int _maxSleepDurationHours = 48;
   bool _isSaving = false;
@@ -118,10 +125,20 @@ class _ActualSleepTimePageState extends State<ActualSleepTimePage> {
       return;
     }
 
+    if (AppRelease.protocol == 'pvtb' && isFutureTaipeiMinute(dtEnd)) {
+      _showSnackBar(l10n.studyFutureSleep);
+      return;
+    }
+
     setState(() => _isSaving = true);
     try {
       await replaceDayRecords(
         client: widget.client,
+        operation: _operation,
+        expectedIds:
+            AppRelease.protocol == 'pvtb'
+                ? widget.originalIds?.call(dtEnd) ?? const <int>[]
+                : null,
         baseUrl: baseUrl,
         endpoint: 'users_sleep',
         userId: widget.userId,
@@ -168,9 +185,11 @@ class _ActualSleepTimePageState extends State<ActualSleepTimePage> {
       enabled: !_isSaving,
       controller: controller,
       keyboardType: TextInputType.datetime,
+      textInputAction: TextInputAction.done,
+      maxLines: null,
+      inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
       decoration: InputDecoration(
         labelText: label,
-        helperText: l10n.dateTimeHelper,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         prefixIcon: Icon(icon, color: _primaryColor),
         suffixIcon: IconButton(
@@ -206,8 +225,10 @@ class _ActualSleepTimePageState extends State<ActualSleepTimePage> {
             child: Column(
               children: [
                 Text(
-                  l10n.sleepInstruction,
-                  style: const TextStyle(fontSize: 16, color: Colors.grey),
+                  AppRelease.protocol == 'pvtb'
+                      ? l10n.studySleepHint
+                      : l10n.sleepInstruction,
+                  style: RecordStyles.hint,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 30),
@@ -222,20 +243,20 @@ class _ActualSleepTimePageState extends State<ActualSleepTimePage> {
                   label: l10n.sleepEnd,
                   icon: Icons.access_time_rounded,
                 ),
-                const SizedBox(height: 40),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    l10n.dateTimeHelper,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                const SizedBox(height: 32),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     onPressed: _isSaving ? null : _submitData,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _primaryColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      elevation: 5,
-                    ),
+                    style: RecordStyles.save,
                     icon: const Icon(Icons.save),
                     label: Text(
                       _isSaving ? l10n.saving : l10n.saveSleep,

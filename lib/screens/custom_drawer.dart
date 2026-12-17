@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'study_privacy_page.dart';
 import 'package:flutter/services.dart' show appFlavor;
 import 'package:my_app/gen_l10n/app_localizations.dart';
 import 'package:my_app/screens/LanguageSettingPage.dart';
@@ -36,6 +37,7 @@ class CustomDrawer extends StatelessWidget {
   final VoidCallback? onDailyQuestionnaireTap;
   final bool showDailyQuestionnaireBadge;
   final VoidCallback? onGuideTap;
+  final bool firstKnownTest;
 
   const CustomDrawer({
     super.key,
@@ -46,6 +48,7 @@ class CustomDrawer extends StatelessWidget {
     this.onDailyQuestionnaireTap,
     this.showDailyQuestionnaireBadge = false,
     this.onGuideTap,
+    this.firstKnownTest = false,
   });
 
   final Color _primaryColor = const Color(0xFF1F3D5B);
@@ -234,6 +237,21 @@ class CustomDrawer extends StatelessWidget {
                           onDailyQuestionnaireTap?.call();
                         },
                       ),
+                    if (AppRelease.protocol == 'pvtb')
+                      _buildDrawerItem(
+                        context,
+                        icon: Icons.privacy_tip_outlined,
+                        title: l10n.studyPrivacy,
+                        onTap: () {
+                          final nav = Navigator.of(context);
+                          nav.pop();
+                          nav.push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const StudyPrivacyPage(),
+                            ),
+                          );
+                        },
+                      ),
                     _buildDrawerItem(
                       context,
                       icon: Icons.settings_outlined,
@@ -276,8 +294,10 @@ class CustomDrawer extends StatelessWidget {
                             context,
                             MaterialPageRoute(
                               builder:
-                                  (context) =>
-                                      AlertnessTestPage.pvtb(userId: userId),
+                                  (context) => AlertnessTestPage.pvtb(
+                                    userId: userId,
+                                    firstKnownTest: firstKnownTest,
+                                  ),
                             ),
                           ).then((_) => onDataChanged?.call());
                         },

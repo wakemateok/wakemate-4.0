@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:my_app/api/api_config.dart';
+import 'package:my_app/config/first_login_guide.dart';
 import 'package:my_app/services/notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -67,6 +68,7 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> _restore() async {
+    await _retryAlarmCleanup();
     final raw = await _store.read();
     if (raw == null) {
       final prefs = await SharedPreferences.getInstance();
@@ -118,6 +120,7 @@ class AuthService extends ChangeNotifier {
 
   Future<void> _acceptPair(dynamic data, {bool newIdentity = false}) async {
     final parsed = _parsePair(data);
+    if (newIdentity) await _retryAlarmCleanup();
     if (!newIdentity && userId != null && parsed['user']['user_id'] != userId) {
       throw const AuthException('invalid_session');
     }
@@ -309,6 +312,17 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _retryAlarmCleanup() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.containsKey(NotificationService.pendingCleanupKey)) {
+        await NotificationService.instance.cancelCaffeineReminders();
+      }
+    } catch (_) {
+      // A notification plugin outage must not block authentication.
+    }
+  }
+
   Future<void> _clearLocalData() async {
     try {
       await NotificationService.instance.cancelCaffeineReminders();
@@ -323,7 +337,27 @@ class AuthService extends ChangeNotifier {
       final value = prefs.get(key);
       if (value != null) preserved[key] = value;
     }
+    final completedGuides = prefs.getStringList(firstLoginGuideAccountsKey);
+    final pvtGuides = prefs.getStringList(pvtGuideAccountsKey);
+    final completedTours = prefs.getStringList(homeTourAccountsKey);
+    final failedIds = prefs.getStringList(
+      NotificationService.pendingCleanupKey,
+    );
     await prefs.clear();
+    if (failedIds != null && failedIds.isNotEmpty) {
+      await prefs.setStringList(
+        NotificationService.pendingCleanupKey,
+        failedIds,
+      );
+    }
+    if (completedTours != null)
+      await prefs.setStringList(homeTourAccountsKey, completedTours);
+    if (pvtGuides != null) {
+      await prefs.setStringList(pvtGuideAccountsKey, pvtGuides);
+    }
+    if (completedGuides != null) {
+      await prefs.setStringList(firstLoginGuideAccountsKey, completedGuides);
+    }
     for (final entry in preserved.entries) {
       if (entry.value is bool) {
         await prefs.setBool(entry.key, entry.value as bool);

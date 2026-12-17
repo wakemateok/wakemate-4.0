@@ -20,6 +20,7 @@ class NotificationService {
   static final NotificationService instance = NotificationService._();
 
   static const _scheduledIdsKey = 'caffeine_reminder_notification_ids';
+  static const pendingCleanupKey = 'wake_pending_alarm_cleanup';
   static const _historyKey = 'wakemate_notification_history';
   static const _channelIdBase = 'wakemate_caffeine_reminders_v2';
   static const _notificationIcon = 'ic_notification';
@@ -139,11 +140,27 @@ class NotificationService {
     }
     return NotificationSetupState(
       sdk: sdk,
-      readiness: await notificationReadiness(languageCode: languageCode),
+      readiness: await notificationReadiness(
+        languageCode: languageCode,
+        includeExact: sdk >= 31,
+      ),
     );
   }
 
-  Future<void> requestNotificationAccessForSetup({required int sdk}) =>
+  // Exact alarms have their own opt-in, never a side effect of this action.
+  Future<void> enableReminders(
+    NotificationSetupState status, {
+    required String languageCode,
+  }) async {
+    if (!status.notificationsReady) {
+      await _requestNotificationAccess(sdk: status.sdk);
+    } else if (!status.channelReady &&
+        status.readiness.caffeineChannelEnabled == false) {
+      await _openCaffeineChannelSettings(languageCode: languageCode);
+    }
+  }
+
+  Future<void> _requestNotificationAccess({required int sdk}) =>
       _runExclusive(() async {
         await initialize();
         if (!_supported) return;
@@ -161,7 +178,7 @@ class NotificationService {
         }
       });
 
-  Future<void> openCaffeineChannelSettings({
+  Future<void> _openCaffeineChannelSettings({
     required String languageCode,
   }) async {
     if (!supportsPermissionSetup) return;
@@ -177,7 +194,7 @@ class NotificationService {
   }) => _runExclusive(() async {
     await initialize();
     if (!_supported) return;
-    await _requestNotificationPermission();
+    await _requireNotificationPermission();
 
     final text = _calculationText(
       languageCode,
@@ -203,7 +220,7 @@ class NotificationService {
       _runExclusive(() async {
         await initialize();
         if (!_supported) return false;
-        await _requestNotificationPermission();
+        await _requireNotificationPermission();
 
         final text = _testText(languageCode);
         await _plugin.show(
@@ -224,6 +241,7 @@ class NotificationService {
 
   Future<NotificationReadiness> notificationReadiness({
     String languageCode = 'zh',
+    bool includeExact = true,
   }) async {
     await initialize();
     if (!_supported) return const NotificationReadiness();
@@ -236,13 +254,25 @@ class NotificationService {
     final caffeineChannel = channels?.where(
       (channel) => channel.id == _channelId(languageCode),
     );
+    final enabled = await android?.areNotificationsEnabled();
+    final channelEnabled =
+        caffeineChannel == null || caffeineChannel.isEmpty
+            ? null
+            : caffeineChannel.first.importance != Importance.none;
+    bool? exact;
+    if (includeExact && enabled == true && channelEnabled != false) {
+      try {
+        exact = await android?.canScheduleExactNotifications();
+      } on PlatformException {
+        // An unavailable optional check must not prevent ordinary reminders.
+      } on MissingPluginException {
+        // Some Android implementations do not expose the exact alarm check.
+      }
+    }
     return NotificationReadiness(
-      notificationsEnabled: await android?.areNotificationsEnabled(),
-      exactAlarmsAllowed: await android?.canScheduleExactNotifications(),
-      caffeineChannelEnabled:
-          caffeineChannel == null || caffeineChannel.isEmpty
-              ? null
-              : caffeineChannel.first.importance != Importance.none,
+      notificationsEnabled: enabled,
+      exactAlarmsAllowed: exact,
+      caffeineChannelEnabled: channelEnabled,
     );
   }
 
@@ -343,13 +373,28 @@ class NotificationService {
     required List<dynamic> recommendations,
     required String languageCode,
     String userId = '',
+  }) async {
+    final result = await syncCaffeineReminders(
+      recommendations: recommendations,
+      languageCode: languageCode,
+      userId: userId,
+    );
+    return result.scheduledIds.length;
+  }
+
+  Future<({Set<int> scheduledIds, bool failed})> syncCaffeineReminders({
+    required List<dynamic> recommendations,
+    required String languageCode,
+    required String userId,
+    Set<int> confirmedIds = const {},
   }) => _runExclusive(() async {
     await initialize();
-    if (!_supported) return 0;
-    await _requestNotificationPermission();
+    if (!_supported) return (scheduledIds: <int>{}, failed: false);
+    await _requireNotificationPermission();
 
     final now = tz.TZDateTime.now(tz.local);
-    final scheduledIds = <int>[];
+    final scheduledIds = <int>{};
+    var failed = false;
     final seen = <String>{};
     final plans =
         <
@@ -494,6 +539,13 @@ class NotificationService {
         continue;
       }
 
+      // During a partial retry keep only alarms we just scheduled and whose
+      // time, message and owner still match the freshly fetched plan.
+      if (confirmedIds.contains(id) && retainedIds.contains(id)) {
+        scheduledIds.add(id);
+        continue;
+      }
+
       // Pending requests are plugin metadata, not proof that AlarmManager
       // still holds the alarm. Re-arm future entries with the same ID.
       final scheduled = await _scheduleCaffeineReminder(
@@ -516,6 +568,7 @@ class NotificationService {
           reminderKey: reminderKey,
         );
       } else {
+        failed = true;
         await _appendHistory(
           type: 'caffeine_reminder',
           status: 'schedule_failed',
@@ -532,7 +585,7 @@ class NotificationService {
       _scheduledIdsKey,
       scheduledIds.map((id) => id.toString()).toList(),
     );
-    return scheduledIds.length;
+    return (scheduledIds: scheduledIds, failed: failed);
   });
 
   Future<int> pendingCaffeineReminderCount() async {
@@ -549,7 +602,20 @@ class NotificationService {
   }
 
   Future<void> cancelCaffeineReminders() => _runExclusive(() async {
-    await initialize();
+    try {
+      await initialize();
+    } catch (_) {
+      // Sign-out clears the account cache even if Android is unavailable.
+      final prefs = await SharedPreferences.getInstance();
+      final ids = {
+        ...?prefs.getStringList(pendingCleanupKey),
+        ...?prefs.getStringList(_scheduledIdsKey),
+      };
+      if (ids.isNotEmpty) {
+        await prefs.setStringList(pendingCleanupKey, ids.toList());
+      }
+      rethrow;
+    }
     if (!_supported) return;
     await _cancelPreviousReminders();
     await _plugin.cancel(id: 1001);
@@ -578,7 +644,12 @@ class NotificationService {
   }
 
   Future<void> _cancelScheduledTests() async {
-    final pending = await _plugin.pendingNotificationRequests();
+    List<PendingNotificationRequest> pending = const [];
+    try {
+      pending = await _plugin.pendingNotificationRequests();
+    } catch (_) {
+      // Test IDs can still be recovered from notification history.
+    }
     final ids =
         pending
             .where(
@@ -654,48 +725,76 @@ class NotificationService {
     }
   }
 
-  Future<void> _requestNotificationPermission() async {
+  Future<void> _requireNotificationPermission() async {
     final android =
         _plugin
             .resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin
             >();
     if (await android?.areNotificationsEnabled() == true) return;
-    if (!_notificationPermissionRequested) {
-      _notificationPermissionRequested = true;
-      if (await android?.requestNotificationsPermission() == true) return;
-    }
+    // A calculation or background sync must respect the user's Later choice.
     throw const NotificationPermissionException();
   }
 
   Future<void> _cancelPreviousReminders({Set<int> retainIds = const {}}) async {
-    final pending = await _plugin.pendingNotificationRequests();
+    final ids = <int>{};
     SharedPreferences? prefs;
-    List<String> savedIds = const [];
     try {
       prefs = await SharedPreferences.getInstance();
-      savedIds = prefs.getStringList(_scheduledIdsKey) ?? const [];
+      for (final key in [_scheduledIdsKey, pendingCleanupKey]) {
+        ids.addAll(
+          (prefs.getStringList(key) ?? const <String>[])
+              .map(int.tryParse)
+              .whereType<int>(),
+        );
+      }
     } catch (error) {
       debugPrint(
         'Reminder cache unavailable; cancelling OS schedules directly: $error',
       );
     }
-    final ids = {
-      ...savedIds.map(int.tryParse).whereType<int>(),
-      ...pending
-          .where(
-            (entry) => entry.payload?.startsWith('caffeine_reminder:') ?? false,
-          )
-          .map((entry) => entry.id),
-    };
-
-    for (final id in ids) {
-      if (retainIds.contains(id)) continue;
-      await _plugin.cancel(id: id);
+    try {
+      final pending = await _plugin.pendingNotificationRequests();
+      ids.addAll(
+        pending
+            .where(
+              (entry) =>
+                  entry.payload?.startsWith('caffeine_reminder:') ?? false,
+            )
+            .map((entry) => entry.id),
+      );
+    } catch (_) {
+      // A broken OS query must not prevent cancelling known IDs at logout.
+      try {
+        for (final item in await loadNotificationHistory()) {
+          if (item.type == 'caffeine_reminder' && item.reminderKey != null) {
+            ids.add(_notificationId(item.reminderKey!));
+          }
+        }
+      } catch (_) {
+        // The ID list is independent of the optional history cache.
+      }
     }
 
+    final failed = <String>[];
+    for (final id in ids) {
+      if (retainIds.contains(id)) continue;
+      try {
+        await _plugin.cancel(id: id);
+      } catch (_) {
+        failed.add(id.toString());
+      }
+    }
+
+    if (failed.isNotEmpty) {
+      await prefs?.setStringList(pendingCleanupKey, failed);
+      throw StateError('alarm_cleanup_pending');
+    }
     if (prefs == null) return;
     try {
+      if (prefs.containsKey(pendingCleanupKey)) {
+        await prefs.remove(pendingCleanupKey);
+      }
       await prefs.remove(_scheduledIdsKey);
       final history = await loadNotificationHistory();
       final now = DateTime.now().toUtc();
@@ -840,7 +939,7 @@ class NotificationService {
           'WakeMate 推薦計算完成',
           count == 0
               ? '目前沒有可顯示的推薦項目。'
-              : '已產生 $count 筆推薦，已安排 $scheduled 筆提醒。請在 App 確認提醒狀態。',
+              : '算好了 $count 筆推薦，安排了 $scheduled 筆提醒。可以到 App 看提醒狀態。',
         );
     }
   }
@@ -953,9 +1052,11 @@ class NotificationSetupState {
   final int sdk;
   final NotificationReadiness readiness;
   bool get notificationsReady => readiness.notificationsEnabled == true;
-  bool get exactReady => readiness.exactAlarmsAllowed == true;
   bool get channelReady => sdk < 26 || readiness.caffeineChannelEnabled == true;
-  bool get allReady => notificationsReady && exactReady && channelReady;
+  bool get remindersReady => notificationsReady && channelReady;
+  bool get offerExactReminders =>
+      remindersReady && sdk >= 31 && readiness.exactAlarmsAllowed == false;
+  bool get setupComplete => remindersReady && !offerExactReminders;
 }
 
 class WakeMateNotificationLogEntry {

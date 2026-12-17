@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show appFlavor;
+import 'package:flutter/services.dart' show MethodChannel, appFlavor;
 import 'package:intl/intl.dart';
 import 'package:my_app/api/home_data.dart';
 import 'package:my_app/api/taipei_time.dart';
@@ -15,7 +15,7 @@ import 'package:my_app/utils/recommendation_deduplication.dart';
 import 'package:my_app/utils/review_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:table_calendar/table_calendar.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'questionnaire_page.dart';
 
 import 'CaffeineLogPage.dart';
 import 'CaffeineHistory.dart';
@@ -29,11 +29,15 @@ import 'personalSettingsPage.dart';
 import 'feedback_page.dart';
 import 'package:my_app/utils/feedback_text.dart';
 import 'package:my_app/config/app_brand.dart';
+import 'package:my_app/config/first_login_guide.dart';
+import 'package:my_app/widgets/app_page_route.dart';
+import 'package:my_app/widgets/record_styles.dart';
 
 class HomePage extends StatefulWidget {
   final String userId, userName, email;
   final HomeRepository? repository;
   final bool showQuestionnaireReminder;
+  final bool? showStudyPrompts;
   const HomePage({
     super.key,
     required this.userId,
@@ -41,6 +45,7 @@ class HomePage extends StatefulWidget {
     this.email = '',
     this.repository,
     this.showQuestionnaireReminder = true,
+    this.showStudyPrompts,
   });
   @override
   State<HomePage> createState() => _HomePageState();
@@ -54,7 +59,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _recordsSaved = false;
   String? _error, _reminderSignature;
   String? _lastLanguage;
+  int? _tourStep;
+  bool _quickTour = false;
+  late CalendarFormat _format;
+  final _resultKey = GlobalKey();
+  double _resultHeight = 0;
+  bool _calculating = false;
+  bool _choosingRecord = false;
+  bool _guideLoaded = false, _openingPrompt = false, _dailyChecked = false;
+  bool _homeWasBackgrounded = false;
+  bool _suspendReads = false;
+  String? _sleepPromptDay;
+  final _tourNoteKey = GlobalKey();
+  bool get _studyPrompts =>
+      _pvtb && (widget.showStudyPrompts ?? widget.showQuestionnaireReminder);
   int _requestEpoch = 0;
+  static const _network = MethodChannel('wakemate/network');
+  Timer? _readRetry;
+  int _retrySeconds = 30;
+  int _alarmRetries = 0;
+  Set<int> _confirmedAlarms = const {};
   final Color _primaryColor = const Color(0xFF24534E);
   final Color _accentColor = const Color(0xFF197F72);
   QuestionnaireLinkSet _questionnaireLinks = QuestionnaireLinks.fallback;
@@ -70,8 +94,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (_pvtb) {
+      _network.setMethodCallHandler((call) async {
+        if (call.method == 'online' && _readRetry?.isActive == true) {
+          _retryRead(_requestEpoch);
+        }
+      });
+    }
     _selectedDate = taipeiDateOnly(taipeiNow());
     _focusedDate = _selectedDate;
+    _format = _pvtb ? CalendarFormat.week : CalendarFormat.month;
     _repository = widget.repository ?? HomeRepository();
     _refreshData();
     _loadGuide();
@@ -98,6 +130,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _readRetry?.cancel();
+    if (_pvtb) _network.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     if (widget.repository == null) _repository.close();
     super.dispose();
@@ -105,9 +139,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _suspendReads = state != AppLifecycleState.resumed;
+    if (state == AppLifecycleState.paused &&
+        !_openingPrompt &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      _homeWasBackgrounded = true;
+    }
     if (state == AppLifecycleState.resumed &&
         ModalRoute.of(context)?.isCurrent == true) {
       _reminderSignature = null;
+      if (_homeWasBackgrounded) {
+        _sleepPromptDay = null;
+        _homeWasBackgrounded = false;
+      }
       _refreshData();
       if (widget.showQuestionnaireReminder) _refreshDailyQuestionnaireBadge();
     }
@@ -116,14 +160,199 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _loadGuide() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (mounted)
-        setState(
-          () =>
-              _showGuide =
-                  prefs.getBool('home_guide_seen_${widget.userId}') != true,
-        );
+      if (!mounted) return;
+      setState(() {
+        _showGuide = prefs.getBool('home_guide_seen_${widget.userId}') != true;
+        if (_studyPrompts &&
+            !(prefs.getStringList(homeTourAccountsKey) ?? []).contains(
+              widget.userId,
+            )) {
+          _quickTour = true;
+          _tourStep = 1;
+        }
+      });
     } catch (error) {
       debugPrint('Optional welcome-guide cache unavailable: $error');
+    } finally {
+      if (mounted) {
+        _guideLoaded = true;
+        _revealTourStep();
+        _queuePrompts();
+      }
+    }
+  }
+
+  void _revealTourStep() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tourStep == null || _quickTour) return;
+      final anchor = _tourNoteKey.currentContext;
+      if (anchor != null)
+        Scrollable.ensureVisible(
+          anchor,
+          alignment: 0,
+          duration:
+              MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+        );
+    });
+  }
+
+  Future<void> _finishTour() async {
+    setState(() {
+      _quickTour = false;
+      _tourStep = null;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      final seen = prefs.getStringList(homeTourAccountsKey) ?? [];
+      if (!seen.contains(widget.userId))
+        await prefs.setStringList(homeTourAccountsKey, [
+          ...seen,
+          widget.userId,
+        ]);
+    } catch (_) {
+      // Losing this optional preference must not prevent use of Home.
+    }
+    if (mounted) _queuePrompts();
+  }
+
+  Widget _tourNote(int step) {
+    final l = AppLocalizations.of(context)!;
+    if (_quickTour) {
+      return Container(
+        key: const ValueKey('quick-add-guide'),
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFFE6F4F0),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            Expanded(child: Text(l.studyTourAdd)),
+            TextButton(onPressed: _finishTour, child: Text(l.guideSkip)),
+          ],
+        ),
+      );
+    }
+    return Container(
+      key: _tourNoteKey,
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE6F4F0),
+        border: Border.all(color: _accentColor),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                step == 3 ? Icons.north_west : Icons.south,
+                color: _primaryColor,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    '${l.studyTour}  ${step + 1}/4',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              [
+                l.studyTourCalendar,
+                l.studyTourAdd,
+                l.studyTourDose,
+                l.studyTourMenu,
+              ][step],
+            ),
+          ),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(onPressed: _finishTour, child: Text(l.guideSkip)),
+              FilledButton(
+                onPressed: () {
+                  if (step == 3) {
+                    _finishTour();
+                    return;
+                  }
+                  setState(() => _tourStep = step + 1);
+                  _revealTourStep();
+                },
+                child: Text(step == 3 ? l.studyDone : l.studyNext),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _queuePrompts() {
+    if (!mounted || !_studyPrompts) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _tryPrompts();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _tryPrompts() async {
+    if (!_guideLoaded ||
+        _tourStep != null ||
+        _openingPrompt ||
+        _loading ||
+        _snapshot == null ||
+        _error == 'refreshFailed' ||
+        ModalRoute.of(context)?.isCurrent != true)
+      return;
+    _openingPrompt = true;
+    try {
+      final today = taipeiDateOnly(taipeiNow());
+      final key = dayKey(today);
+      if (_sleepPromptDay != key && !_snapshot!.summary(today).hasSleepRecord) {
+        _sleepPromptDay = key;
+        final l = AppLocalizations.of(context)!;
+        final record = await showDialog<bool>(
+          context: context,
+          builder:
+              (ctx) => AlertDialog(
+                title: Text(l.studySleepMissing),
+                content: Text(l.studySleepPrompt),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: Text(l.studySleepLater),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: Text(l.studySleepNow),
+                  ),
+                ],
+              ),
+        );
+        if (record == true && mounted) await _openPage(_sleepPage(today));
+        // Leave the daily questionnaire available in the menu instead of stacking reminders.
+        _dailyChecked = true;
+      } else if (widget.showQuestionnaireReminder &&
+          !_isLoadingQuestionnaireLinks &&
+          !_dailyChecked) {
+        _dailyChecked = true;
+        await _maybeShowDailyQuestionnaireReminder();
+      }
+    } finally {
+      _openingPrompt = false;
     }
   }
 
@@ -137,32 +366,90 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  // Android notifies us when the network is validated. The timer also covers
+  // a server outage or a missed network event. Never replay writes here.
+  void _scheduleRead(int epoch) {
+    if (!mounted ||
+        epoch != _requestEpoch ||
+        AuthService.instance.userId != widget.userId) {
+      return;
+    }
+    _readRetry?.cancel();
+    _readRetry = Timer(
+      Duration(seconds: _retrySeconds),
+      () => _retryRead(epoch),
+    );
+    if (_retrySeconds < 120) _retrySeconds *= 2;
+  }
+
+  void _retryRead(int epoch) {
+    if (!mounted ||
+        epoch != _requestEpoch ||
+        AuthService.instance.userId != widget.userId) {
+      return;
+    }
+    if (_suspendReads || ModalRoute.of(context)?.isCurrent != true) {
+      _scheduleRead(epoch);
+      return;
+    }
+    unawaited(_refreshData(retry: true));
+  }
+
   Future<void> _refreshData({
     bool recalculate = false,
     bool recordsSaved = false,
+    bool retry = false,
   }) async {
     if (!mounted) return;
+    _readRetry?.cancel();
+    _readRetry = null;
+    if (!retry) {
+      _retrySeconds = 30;
+      _alarmRetries = 0;
+      _confirmedAlarms = const {};
+    }
     if (recalculate) _reminderSignature = null;
     final epoch = ++_requestEpoch;
-    if (mounted)
-      setState(() {
-        _loading = true;
-        _error = null;
-        _recordsSaved = recordsSaved;
-      });
+
+    // Keep the previous footprint, never the previous dose, while reloading.
+    final result = _resultKey.currentContext?.findRenderObject();
+    setState(() {
+      if (!_loading && result is RenderBox && result.hasSize) {
+        _resultHeight = result.size.height;
+      }
+      _calculating = recalculate;
+      _loading = true;
+      _error = null;
+      _recordsSaved = recordsSaved;
+    });
     try {
-      if (recalculate)
+      if (recordsSaved) {
         await invalidateFutureRecommendations(userId: widget.userId);
+      }
       final snapshot = await _repository.load(
         widget.userId,
         recalculate: recalculate,
       );
       if (!mounted || epoch != _requestEpoch) return;
+      final preserveSchedule =
+          !recordsSaved &&
+          snapshot.recommendationReadUnavailable &&
+          snapshot.hasWake &&
+          snapshot.hasSleep &&
+          (_snapshot == null ||
+              _snapshot!.inputFingerprint == snapshot.inputFingerprint);
       setState(() {
         _snapshot = snapshot;
         _loading = false;
         _error = snapshot.calculationFailed ? 'calculationFailed' : null;
       });
+      if (snapshot.recommendationReadUnavailable) _scheduleRead(epoch);
+      // A failed read is not a confirmed empty plan. Never display an
+      // unconfirmed dose, but don't erase unchanged alarms and cached history.
+      if (preserveSchedule) {
+        _reminderSignature = null;
+        return;
+      }
       final signature = jsonEncode(
         snapshot.recommendations
             .map(
@@ -174,6 +461,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             )
             .toList(),
       );
+      _queuePrompts();
       if (_reminderSignature != signature) {
         unawaited(
           _syncRecommendations(
@@ -185,11 +473,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         );
       }
     } catch (_) {
-      if (mounted && epoch == _requestEpoch)
+      if (mounted && epoch == _requestEpoch) {
         setState(() {
           _loading = false;
           _error = 'refreshFailed';
         });
+        if (_pvtb) _scheduleRead(epoch);
+      }
     }
   }
 
@@ -235,24 +525,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           epoch != _requestEpoch ||
           AuthService.instance.userId != widget.userId)
         return;
-      final scheduled = await NotificationService.instance
-          .replaceCaffeineReminders(
-            recommendations: snapshot.recommendations,
-            languageCode: _language,
-            userId: widget.userId,
-          );
+      final result = await NotificationService.instance.syncCaffeineReminders(
+        recommendations: snapshot.recommendations,
+        languageCode: _language,
+        userId: widget.userId,
+        confirmedIds: _confirmedAlarms,
+      );
       if (!mounted ||
           epoch != _requestEpoch ||
           AuthService.instance.userId != widget.userId)
         return;
-      _reminderSignature = signature;
+      if (_pvtb && result.failed) {
+        _reminderSignature = null;
+        _confirmedAlarms = result.scheduledIds;
+        // Re-read, never recalculate or schedule from an outdated snapshot.
+        if (_alarmRetries < 3) {
+          _alarmRetries++;
+          _scheduleRead(epoch);
+        }
+      } else {
+        _reminderSignature = signature;
+        _confirmedAlarms = const {};
+      }
       if (announce &&
           mounted &&
           epoch == _requestEpoch &&
           AuthService.instance.userId == widget.userId)
         await NotificationService.instance.showCalculationComplete(
           recommendationCount: snapshot.recommendations.length,
-          scheduledCount: scheduled,
+          scheduledCount: result.scheduledIds.length,
           languageCode: _language,
         );
     } catch (_) {
@@ -272,7 +573,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await _refreshDailyQuestionnaireBadge();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _maybeShowDailyQuestionnaireReminder();
+      if (mounted) {
+        if (_studyPrompts) {
+          _queuePrompts();
+        } else {
+          _maybeShowDailyQuestionnaireReminder();
+        }
+      }
     });
   }
 
@@ -287,7 +594,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (prefs.getString(_dailyQuestionnaireReminderKey) == today) return;
 
       if (mounted) {
-        _showDailyQuestionnaireDialog(markAsSeenOnClose: true);
+        if (ModalRoute.of(context)?.isCurrent == true)
+          await _showDailyQuestionnaireDialog(markAsSeenOnClose: true);
       }
     } catch (error) {
       debugPrint('Optional questionnaire reminder cache unavailable: $error');
@@ -348,21 +656,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _openQuestionnaire(QuestionnaireLinkEntry entry) async {
     final l10n = AppLocalizations.of(context)!;
     final label = _questionnaireLabel(entry);
-    final uri = Uri.tryParse(entry.url.trim());
-
-    if (uri == null || !uri.hasScheme) {
+    if (questionnaireUri(entry.url) == null) {
       _showMessage('$label: ${l10n.questionnaireNotConfigured}');
       return;
     }
 
-    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!mounted) return;
-    if (!launched) {
-      _showMessage(l10n.openFailed);
-      return;
-    }
-
-    _showMessage(l10n.questionnaireReturnInstruction);
+    await QuestionnairePage.open(context, entry.url, label);
   }
 
   Future<void> _showDailyQuestionnaireDialog({
@@ -395,6 +694,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(l10n.dailyQuestionnaireMessage),
+                if (_pvtb) ...[const SizedBox(height: 8), Text(l10n.studyCare)],
                 const SizedBox(height: 8),
                 Text(
                   l10n.questionnaireReturnInstruction,
@@ -411,7 +711,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       Navigator.of(dialogContext).pop(true);
                       _openQuestionnaire(entry);
                     },
-                    icon: const Icon(Icons.open_in_new_outlined),
+                    icon: const Icon(Icons.assignment_outlined),
                     label: Text(_questionnaireLabel(entry)),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _primaryColor,
@@ -443,156 +743,219 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _openPage(Widget page) async {
+    var savedInPage = false;
+    var needsRecheck = false;
+    if (page is UserInputHistoryPage) {
+      page = UserInputHistoryPage(
+        userId: page.userId,
+        selectedDate: page.selectedDate,
+        client: page.client,
+        onDataChanged: () => savedInPage = true,
+        onWriteUnconfirmed: () => needsRecheck = true,
+      );
+    } else if (page is SettingsPage) {
+      page = SettingsPage(
+        userId: page.userId,
+        client: page.client,
+        onDataChanged: () => savedInPage = true,
+      );
+    }
+    // Saving wake goals replaces the whole day. Never open a stale draft.
+    if (page is TargetWakeTimePage) {
+      if (_loading || _snapshot == null || _error == 'refreshFailed') {
+        _showMessage(text(_loading ? 'updating' : 'refreshFailed'));
+        return;
+      }
+      page = _wakePage();
+    }
     final changed = await Navigator.of(
       context,
-    ).push(MaterialPageRoute(builder: (_) => page));
+    ).push(appPageRoute<dynamic>(context, page));
     if (mounted) {
-      await _refreshData(
-        recordsSaved: changed == true,
-        recalculate:
-            changed == true ||
-            page is SettingsPage ||
-            page is UserInputHistoryPage,
-      );
+      final saved = changed == true || savedInPage;
+      if (!saved &&
+          !needsRecheck &&
+          (page is UserInputHistoryPage || page is SettingsPage)) {
+        return;
+      }
+      final intake = page is CaffeineLogPage || page is DrinkMatchPage;
+      // A child can retire or replace alarms even when it returns without a save.
+      if (needsRecheck || intake || page is CaffeineHistoryPage) {
+        _reminderSignature = null;
+      }
+      await _refreshData(recordsSaved: saved, recalculate: saved);
     }
   }
 
-  void _showAddOptions() {
-    final day = taipeiDateOnly(_selectedDate);
-    final l10n = AppLocalizations.of(context)!;
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
-      ),
-      builder:
-          (sheetContext) => SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 16, 8, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      DateFormat('yyyy/MM/dd').format(day),
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    for (final entry in <(String, IconData, Widget)>[
-                      (
-                        l10n.actualSleepPeriod,
-                        Icons.bed_outlined,
-                        ActualSleepTimePage(
-                          userId: widget.userId,
-                          selectedDate: day,
-                        ),
-                      ),
-                      (
-                        l10n.targetWakePeriod,
-                        Icons.wb_sunny_outlined,
-                        TargetWakeTimePage(
-                          userId: widget.userId,
-                          selectedDate: day,
-                        ),
-                      ),
-                      (
-                        l10n.addCaffeineRecord,
-                        Icons.local_cafe_outlined,
-                        CaffeineLogPage(
-                          userId: widget.userId,
-                          selectedDate: day,
-                        ),
-                      ),
-                    ])
-                      ListTile(
-                        leading: Icon(entry.$2, color: _accentColor),
-                        title: Text(entry.$1),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.pop(sheetContext);
-                          _openPage(entry.$3);
-                        },
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-    );
+  // Future goals can use today's sleep, without asking for future actual sleep.
+  DateTime get _sleepDay {
+    final today = taipeiDateOnly(taipeiNow());
+    return _selectedDate.isAfter(today) ? today : _selectedDate;
   }
 
-  Widget _guide() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  text('firstSteps'),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
+  bool get _hasSleep => _snapshot?.summary(_sleepDay).hasSleepRecord == true;
+  bool get _hasWake => _snapshot?.hasWakeOn(_selectedDate) == true;
+
+  ActualSleepTimePage _sleepPage(DateTime day) => ActualSleepTimePage(
+    userId: widget.userId,
+    selectedDate: day,
+    originalIds: _snapshot?.sleepIdsOn,
+  );
+
+  TargetWakeTimePage _wakePage() => TargetWakeTimePage(
+    originalIds: _snapshot?.wakeIdsOn,
+    userId: widget.userId,
+    selectedDate: _selectedDate,
+    initialPeriods: _snapshot?.wakePeriodsStartingOn(_selectedDate) ?? const [],
+  );
+
+  Future<void> _showAddOptions() async {
+    if (_choosingRecord) return;
+    _choosingRecord = true;
+    try {
+      final day = taipeiDateOnly(_selectedDate);
+      final l10n = AppLocalizations.of(context)!;
+      ModalRoute<dynamic>? closingSheet;
+      final page = await showModalBottomSheet<Widget>(
+        context: context,
+        sheetAnimationStyle:
+            MediaQuery.disableAnimationsOf(context)
+                ? AnimationStyle.noAnimation
+                : null,
+        useSafeArea: true,
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+        ),
+        builder:
+            (sheetContext) => SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 16, 8, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        DateFormat('yyyy/MM/dd').format(day),
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      for (final entry in <(String, IconData, Widget)>[
+                        (
+                          l10n.actualSleepPeriod,
+                          Icons.bed_outlined,
+                          _sleepPage(day),
+                        ),
+                        (
+                          l10n.targetWakePeriod,
+                          Icons.wb_sunny_outlined,
+                          _wakePage(),
+                        ),
+                        (
+                          l10n.addCaffeineRecord,
+                          Icons.local_cafe_outlined,
+                          CaffeineLogPage(
+                            userId: widget.userId,
+                            selectedDate: day,
+                          ),
+                        ),
+                      ])
+                        ListTile(
+                          leading: Icon(entry.$2, color: _accentColor),
+                          title: Text(entry.$1),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            final route = ModalRoute.of(sheetContext);
+                            if (route?.isCurrent != true ||
+                                closingSheet != null) {
+                              return;
+                            }
+                            closingSheet = route;
+                            Navigator.pop(sheetContext, entry.$3);
+                          },
+                        ),
+                    ],
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                onPressed: _hideGuide,
-                icon: const Icon(Icons.close),
+            ),
+      );
+      if (page == null) return;
+      // pop returns the choice before the bottom sheet's overlay is removed.
+      await closingSheet?.completed;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (_quickTour) unawaited(_finishTour());
+      await _openPage(page);
+    } finally {
+      _choosingRecord = false;
+    }
+  }
+
+  Widget _guide() {
+    final l = AppLocalizations.of(context)!;
+    final tasks = <(String, bool, Widget)>[
+      (
+        text('profile'),
+        _snapshot?.hasProfile == true,
+        SettingsPage(userId: widget.userId),
+      ),
+      (text('sleep'), _hasSleep, _sleepPage(_sleepDay)),
+      (text('wake'), _hasWake, _wakePage()),
+      (
+        text('test'),
+        _snapshot?.hasTest == true,
+        _pvtb
+            ? AlertnessTestPage.pvtb(
+              userId: widget.userId,
+              firstKnownTest: _snapshot?.hasTest == false,
+            )
+            : AlertnessTestPage(userId: widget.userId),
+      ),
+    ];
+    final count = tasks.where((task) => task.$2).length;
+    final complete = count == tasks.length;
+    return ExpansionTile(
+      key: ValueKey(('home-checklist', dayKey(_selectedDate), complete)),
+      initiallyExpanded: !_pvtb && !complete,
+      tilePadding: EdgeInsets.zero,
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(
+              complete ? l.checklistComplete : text('firstSteps'),
+              style: TextStyle(
+                color: _primaryColor,
+                fontWeight: FontWeight.w600,
               ),
-            ],
+            ),
           ),
-          for (final task in <(String, bool, Widget)>[
-            (
-              text('profile'),
-              _snapshot?.hasProfile == true,
-              SettingsPage(userId: widget.userId),
-            ),
-            (
-              text('sleep'),
-              _snapshot?.hasSleep == true,
-              ActualSleepTimePage(
-                userId: widget.userId,
-                selectedDate: _selectedDate,
-              ),
-            ),
-            (
-              text('wake'),
-              _snapshot?.hasWake == true,
-              TargetWakeTimePage(
-                userId: widget.userId,
-                selectedDate: _selectedDate,
-              ),
-            ),
-            (
-              text('test'),
-              _snapshot?.hasTest == true,
-              _pvtb
-                  ? AlertnessTestPage.pvtb(userId: widget.userId)
-                  : AlertnessTestPage(userId: widget.userId),
-            ),
-          ])
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                task.$2 ? Icons.check_circle : Icons.radio_button_unchecked,
-                color: task.$2 ? _accentColor : null,
-              ),
-              title: Text(task.$1),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _openPage(task.$3),
-            ),
-          const Divider(),
+          IconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            onPressed: _hideGuide,
+            icon: const Icon(Icons.close),
+          ),
         ],
       ),
+      leading: Text(
+        '$count/${tasks.length}',
+        style: TextStyle(color: _accentColor, fontWeight: FontWeight.bold),
+      ),
+      children: [
+        for (final task in tasks)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              task.$2 ? Icons.check_circle : Icons.radio_button_unchecked,
+              color: task.$2 ? _accentColor : null,
+            ),
+            title: Text(task.$1),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _openPage(task.$3),
+          ),
+      ],
     );
   }
 
@@ -694,9 +1057,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_pvtb) ...[
-            Text(
-              '${DateFormat('MM/dd').format(_selectedDate)} ${text('recommendations')}',
+            if (_tourStep == 2) _tourNote(2),
+            DefaultTextStyle.merge(
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  Text(DateFormat('MM/dd').format(_selectedDate)),
+                  Text(text('recommendations')),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             LayoutBuilder(
@@ -711,17 +1081,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                         child: FilledButton(
                           key: const ValueKey('home-generate-recommendation'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _primaryColor,
-                            minimumSize: const Size(0, 48),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
+                          style: RecordStyles.filled,
                           onPressed:
                               !_loading &&
-                                      snapshot?.hasSleep == true &&
-                                      snapshot?.hasWake == true
+                                      _error != 'refreshFailed' &&
+                                      _hasSleep &&
+                                      _hasWake
                                   ? () => _refreshData(recalculate: true)
                                   : null,
                           child: Text(
@@ -736,14 +1101,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                         child: OutlinedButton(
                           key: const ValueKey('home-recommendation-history'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 48),
-                            foregroundColor: _primaryColor,
-                            side: BorderSide(color: _primaryColor),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
+                          style: RecordStyles.outlined,
                           onPressed:
                               _loading
                                   ? null
@@ -796,74 +1154,152 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ],
             ),
           const SizedBox(height: 12),
-          if (_loading)
-            LinearProgressIndicator(semanticsLabel: text('updating')),
-          if (!_loading && snapshot != null && !snapshot.hasSleep)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.bed_outlined),
-              title: Text(text('missingSleep')),
-              trailing: const Icon(Icons.add),
-              onTap:
-                  () => _openPage(
-                    ActualSleepTimePage(
-                      userId: widget.userId,
-                      selectedDate: _selectedDate,
-                    ),
-                  ),
+          ConstrainedBox(
+            key: _resultKey,
+            constraints: BoxConstraints(
+              minHeight:
+                  _loading || _error != null || rows.isEmpty
+                      ? _resultHeight
+                      : 0,
             ),
-          if (!_loading && snapshot != null && !snapshot.hasWake)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.wb_sunny_outlined),
-              title: Text(text('missingWake')),
-              trailing: const Icon(Icons.add),
-              onTap:
-                  () => _openPage(
-                    TargetWakeTimePage(
-                      userId: widget.userId,
-                      selectedDate: _selectedDate,
-                    ),
-                  ),
-            ),
-          if (!_loading &&
-              snapshot != null &&
-              snapshot.hasSleep &&
-              snapshot.hasWake &&
-              !snapshot.calculationFailed &&
-              rows.isEmpty)
-            Text(text('noDose')),
-          for (final row in rows) ...[
-            if (_pvtb)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      '${DateFormat('HH:mm').format(recommendationTiming(row)!)} · ${row['recommended_caffeine_amount']} mg',
-                      style: const TextStyle(
-                        fontSize: 18,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_loading) ...[
+                  const SizedBox(height: 12),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _calculating
+                          ? l10n.calculatingRecommendation
+                          : text('updating'),
+                      style: TextStyle(
                         fontWeight: FontWeight.w600,
+                        color: _primaryColor,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(l10n.recommendedAmount),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: OutlinedButton(
-                        key: ValueKey(
-                          'home-view-drinks-${recommendationTiming(row)!.toIso8601String()}',
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                          foregroundColor: _primaryColor,
-                          side: BorderSide(color: _primaryColor),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                  ),
+                  const SizedBox(height: 12),
+                  LinearProgressIndicator(color: _accentColor),
+                ],
+                if (_error != null && _recordsSaved)
+                  Text(
+                    text('savedRecommendationPending'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      _error == 'calculationFailed' &&
+                              _snapshot?.recommendationFailure != null
+                          ? _snapshot!.recommendationFailure!.message(_language)
+                          : text(_error!),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                if (_error != null)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('retry-recommendation'),
+                      style: RecordStyles.outlined,
+                      icon: const Icon(Icons.refresh),
+                      label: Text(l10n.retry),
+                      onPressed:
+                          () => _refreshData(
+                            recalculate:
+                                _calculating &&
+                                _snapshot?.recommendationReadUnavailable !=
+                                    true,
                           ),
+                    ),
+                  ),
+                if (!_loading && snapshot != null && !_hasSleep)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.bed_outlined),
+                    title: Text(text('missingSleep')),
+                    trailing: const Icon(Icons.add),
+                    onTap: () => _openPage(_sleepPage(_sleepDay)),
+                  ),
+                if (!_loading && snapshot != null && !_hasWake)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.wb_sunny_outlined),
+                    title: Text(text('missingWake')),
+                    trailing: const Icon(Icons.add),
+                    onTap: () => _openPage(_wakePage()),
+                  ),
+                if (!_loading &&
+                    snapshot != null &&
+                    _hasSleep &&
+                    _hasWake &&
+                    _error == null &&
+                    !snapshot.calculationFailed &&
+                    rows.isEmpty)
+                  Text(text('noDose')),
+                for (final row in rows) ...[
+                  if (_pvtb)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            '${DateFormat('HH:mm').format(recommendationTiming(row)!)} · ${row['recommended_caffeine_amount']} mg',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(l10n.recommendedAmount),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: OutlinedButton(
+                              key: ValueKey(
+                                'home-view-drinks-${recommendationTiming(row)!.toIso8601String()}',
+                              ),
+                              style: RecordStyles.outlined,
+                              onPressed:
+                                  () => _openPage(
+                                    DrinkMatchPage(
+                                      userId: widget.userId,
+                                      targetMg:
+                                          (row['recommended_caffeine_amount']
+                                                  as num)
+                                              .toDouble(),
+                                      recommendedAt: recommendationTiming(row)!,
+                                    ),
+                                  ),
+                              child: Text(
+                                text('viewDrinks'),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.schedule),
+                      title: Text(
+                        '${DateFormat('HH:mm').format(recommendationTiming(row)!)} · ${row['recommended_caffeine_amount']} mg',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
                         ),
+                      ),
+                      subtitle: Text(l10n.recommendedAmount),
+                      trailing: IconButton(
+                        tooltip: text('drinkOptions'),
+                        icon: const Icon(Icons.local_cafe_outlined),
                         onPressed:
                             () => _openPage(
                               DrinkMatchPage(
@@ -874,43 +1310,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 recommendedAt: recommendationTiming(row)!,
                               ),
                             ),
-                        child: Text(
-                          text('viewDrinks'),
-                          textAlign: TextAlign.center,
-                        ),
                       ),
                     ),
-                  ],
+                  const Divider(height: 1),
+                ],
+              ],
+            ),
+          ),
+          if (_pvtb) ...[
+            Text(l10n.studyDoseNote),
+            ExpansionTile(
+              key: const ValueKey('mg-explanation'),
+              leading: const Icon(Icons.help_outline),
+              title: Text(l10n.studyMgTitle),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Text(l10n.studyMgBody),
                 ),
-              )
-            else
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.schedule),
-                title: Text(
-                  '${DateFormat('HH:mm').format(recommendationTiming(row)!)} · ${row['recommended_caffeine_amount']} mg',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                subtitle: Text(l10n.recommendedAmount),
-                trailing: IconButton(
-                  tooltip: text('drinkOptions'),
-                  icon: const Icon(Icons.local_cafe_outlined),
-                  onPressed:
-                      () => _openPage(
-                        DrinkMatchPage(
-                          userId: widget.userId,
-                          targetMg:
-                              (row['recommended_caffeine_amount'] as num)
-                                  .toDouble(),
-                          recommendedAt: recommendationTiming(row)!,
-                        ),
-                      ),
-                ),
-              ),
-            const Divider(height: 1),
+              ],
+            ),
           ],
         ],
       ),
@@ -947,8 +1366,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         userId: widget.userId,
         userName: widget.userName,
         userEmail: widget.email,
-        onDataChanged: () => _refreshData(recalculate: true),
-        onGuideTap: () => setState(() => _showGuide = !_showGuide),
+        firstKnownTest: _snapshot?.hasTest == false,
+        onDataChanged:
+            () => _refreshData(recalculate: true, recordsSaved: true),
+        onGuideTap: () {
+          if (!_studyPrompts) {
+            setState(() => _showGuide = !_showGuide);
+            return;
+          }
+          setState(() {
+            _quickTour = false;
+            _showGuide = true;
+            _tourStep = 0;
+          });
+          _revealTourStep();
+        },
         showDailyQuestionnaireBadge: _showDailyQuestionnaireBadge,
         onDailyQuestionnaireTap:
             _isLoadingQuestionnaireLinks || !_questionnaireLinks.hasDailyLink
@@ -993,6 +1425,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           builder:
               (context) => IconButton(
                 tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
+                style:
+                    _tourStep == 3
+                        ? IconButton.styleFrom(
+                          backgroundColor: const Color(0xFFB7E7DC),
+                        )
+                        : null,
                 icon: _menuIcon(),
                 onPressed: () => Scaffold.of(context).openDrawer(),
               ),
@@ -1010,7 +1448,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           IconButton(
             key: const ValueKey('home-refresh'),
             tooltip: l10n.retry,
-            onPressed: _loading ? null : () => _refreshData(recalculate: true),
+            onPressed:
+                _loading
+                    ? null
+                    : () => _refreshData(
+                      recalculate:
+                          _hasSleep &&
+                          _hasWake &&
+                          _snapshot?.recommendationReadUnavailable != true,
+                    ),
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -1028,28 +1474,117 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (_showGuide) _guide(),
-                      if (_error != null && _recordsSaved)
-                        Text(
-                          text('savedRecommendationPending'),
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            _error == 'calculationFailed' &&
-                                    _snapshot?.recommendationFailure != null
-                                ? _snapshot!.recommendationFailure!.message(
-                                  _language,
-                                )
-                                : text(_error!),
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
+                      if (_tourStep == 3) _tourNote(3),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            DateFormat('yyyy/MM/dd').format(_selectedDate),
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ),
+                          if (_pvtb)
+                            SegmentedButton<CalendarFormat>(
+                              key: const ValueKey('calendar-format'),
+                              showSelectedIcon: false,
+                              style: SegmentedButton.styleFrom(
+                                backgroundColor: const Color(0xFFE9F3F0),
+                                foregroundColor: _primaryColor,
+                                side: BorderSide(color: _primaryColor),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                selectedBackgroundColor: _primaryColor,
+                                selectedForegroundColor: Colors.white,
+                              ),
+                              segments: [
+                                ButtonSegment(
+                                  value: CalendarFormat.week,
+                                  label: Text(l10n.calendarWeek),
+                                ),
+                                ButtonSegment(
+                                  value: CalendarFormat.month,
+                                  label: Text(l10n.calendarMonth),
+                                ),
+                              ],
+                              selected: {_format},
+                              onSelectionChanged: (selection) {
+                                setState(() {
+                                  _format = selection.single;
+                                  _focusedDate = _selectedDate;
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                      Wrap(
+                        spacing: 24,
+                        runSpacing: 8,
+                        children: [
+                          if (summary?.hasCaffeineRecord == true)
+                            Text(
+                              '${text('caffeine')}: ${summary?.caffeineMg.round() ?? '-'} mg',
+                              style: const TextStyle(fontSize: 17),
+                            ),
+                          if (summary?.hasSleepRecord == true)
+                            Text(
+                              '${text('sleep')}: ${summary?.sleepHours.toStringAsFixed(1) ?? '-'} h',
+                              style: const TextStyle(fontSize: 17),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (_tourStep == 1) _tourNote(1),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            style: RecordStyles.filled,
+                            onPressed: _showAddOptions,
+                            icon: const Icon(Icons.add),
+                            label: Text(l10n.addRecord),
+                          ),
+                          OutlinedButton.icon(
+                            style: RecordStyles.outlined,
+                            onPressed:
+                                () => _openPage(
+                                  UserInputHistoryPage(
+                                    userId: widget.userId,
+                                    selectedDate: _selectedDate,
+                                  ),
+                                ),
+                            icon: const Icon(Icons.edit_note),
+                            label: Text(l10n.inputHistory),
+                          ),
+                        ],
+                      ),
+                      if (_showGuide && _tourStep == null) _guide(),
+                      if (_pvtb &&
+                          _snapshot?.hasSevenDayLogStreak(
+                                taipeiDateOnly(taipeiNow()),
+                              ) ==
+                              true)
+                        Text(l10n.studyStreak),
+                      if (_tourStep == 0) _tourNote(0),
                       TableCalendar(
+                        calendarFormat: _format,
+                        availableCalendarFormats: {
+                          CalendarFormat.month: l10n.calendarMonth,
+                          CalendarFormat.week: l10n.calendarWeek,
+                        },
+                        formatAnimationDuration:
+                            MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 220),
+                        pageAnimationEnabled:
+                            !MediaQuery.disableAnimationsOf(context),
                         locale: _language == 'zh' ? 'zh_TW' : _language,
                         firstDay: DateTime(2020),
                         lastDay: DateTime(2100, 12, 31),
@@ -1067,8 +1602,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           setState(() {
                             _selectedDate = taipeiDateOnly(selected);
                             _focusedDate = taipeiDateOnly(focused);
+                            _resultHeight = 0;
                           });
-                          _showAddOptions();
                         },
                         onPageChanged:
                             (focused) => setState(
@@ -1088,9 +1623,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    DateFormat.E(
-                                      _language == 'zh' ? 'zh_TW' : _language,
-                                    ).format(day),
+                                    _language == 'zh'
+                                        ? DateFormat(
+                                          'EEEEE',
+                                          'zh_TW',
+                                        ).format(day)
+                                        : DateFormat.E(_language).format(day),
                                     style: const TextStyle(fontSize: 14),
                                   ),
                                 ),
@@ -1142,52 +1680,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                       ),
                       const Divider(height: 28),
-                      Text(
-                        DateFormat('yyyy/MM/dd').format(_selectedDate),
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Wrap(
-                        spacing: 24,
-                        runSpacing: 8,
-                        children: [
-                          if (summary?.hasCaffeineRecord == true)
-                            Text(
-                              '${text('caffeine')}: ${summary?.caffeineMg.round() ?? '-'} mg',
-                              style: const TextStyle(fontSize: 17),
-                            ),
-                          if (summary?.hasSleepRecord == true)
-                            Text(
-                              '${text('sleep')}: ${summary?.sleepHours.toStringAsFixed(1) ?? '-'} h',
-                              style: const TextStyle(fontSize: 17),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 8,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: _showAddOptions,
-                            icon: const Icon(Icons.add),
-                            label: Text(l10n.addRecord),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed:
-                                () => _openPage(
-                                  UserInputHistoryPage(
-                                    userId: widget.userId,
-                                    selectedDate: _selectedDate,
-                                  ),
-                                ),
-                            icon: const Icon(Icons.edit_note),
-                            label: Text(l10n.inputHistory),
-                          ),
-                        ],
-                      ),
                       _recommendations(),
                     ],
                   ),

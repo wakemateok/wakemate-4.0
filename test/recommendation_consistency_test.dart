@@ -271,7 +271,7 @@ void main() {
         RecordSaveException(error.code, error.detail),
         l10n,
       );
-      expect(text, contains('本次輸入未儲存'));
+      expect(text, contains('這次沒存好，原本的紀錄沒變'));
       expect(text, contains('2026/10/20 16:30'));
     },
   );

@@ -3,7 +3,8 @@ import 'package:my_app/services/auth_service.dart';
 import 'package:my_app/utils/auth_text.dart';
 import 'package:my_app/config/app_brand.dart';
 import 'package:my_app/services/google_login_service.dart';
-import 'package:my_app/widgets/google_sign_in_button.dart';
+import 'package:my_app/widgets/google_sign_in_button.dart'
+    if (dart.library.js_interop) 'package:my_app/widgets/google_sign_in_button_web.dart';
 import 'RegisterPage.dart';
 import 'package:my_app/gen_l10n/app_localizations.dart';
 
@@ -33,11 +34,14 @@ class _LoginPageState extends State<LoginPage> {
     _googleConfiguration = _google.configuration();
   }
 
-  Future<void> _loginGoogle(GoogleLoginConfiguration configuration) async {
+  Future<void> _loginGoogle(
+    GoogleLoginConfiguration configuration,
+    String? token,
+  ) async {
     if (isLoading) return;
     setState(() => isLoading = true);
     try {
-      await _google.signIn(configuration);
+      await _google.signIn(configuration, webIdToken: token);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -285,11 +289,13 @@ class _LoginPageState extends State<LoginPage> {
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 12),
                               child: GoogleSignInButton(
+                                clientId: configuration.serverClientId!,
                                 busy: isLoading,
                                 onPressed:
                                     isLoading
                                         ? null
-                                        : () => _loginGoogle(configuration),
+                                        : (token) =>
+                                            _loginGoogle(configuration, token),
                               ),
                             );
                           },

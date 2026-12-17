@@ -9,6 +9,280 @@ class AppLocalizationsId extends AppLocalizations {
   AppLocalizationsId([String locale = 'id']) : super(locale);
 
   @override
+  String get stickCatalog => 'Kopi saset';
+
+  @override
+  String get cupCatalog => 'Minuman racikan';
+
+  @override
+  String get stickSearch => 'Cari merek atau rasa';
+
+  @override
+  String get stickNoMatch => 'Saset kopi tidak ditemukan.';
+
+  @override
+  String get stickBasis =>
+      'Setiap produk adalah alternatif untuk target yang sama, bukan untuk dijumlahkan. Cocokkan dengan label kemasanmu.';
+
+  @override
+  String get stickActual => 'Berapa saset yang kamu minum?';
+
+  @override
+  String get stickActualHint => 'Misalnya 0,5, 1 atau 1,25 saset';
+
+  @override
+  String get stickAmountError =>
+      'Isi jumlah yang diminum (maksimal dua angka desimal).';
+
+  @override
+  String stickSpecs(String grams, String count, String mg) {
+    return '$grams g × $count saset · sekitar $mg mg/saset';
+  }
+
+  @override
+  String stickEquivalent(String amount) {
+    return '≈ $amount saset';
+  }
+
+  @override
+  String studyStickSpecs(String grams, String mg, String year) {
+    return '$grams g · sekitar $mg mg/saset (studi $year)';
+  }
+
+  @override
+  String studyStickEquivalent(String amount) {
+    return '≈ $amount saset · hanya perkiraan';
+  }
+
+  @override
+  String stickCount(String amount) {
+    return '$amount saset';
+  }
+
+  @override
+  String get stickSavedPrecision => 'Kafein dicatat dalam mg bulat terdekat.';
+
+  @override
+  String get studyFirstTestSaved =>
+      'Tes kewaspadaan pertamamu selesai dan hasilnya sudah tersimpan. Terima kasih!';
+
+  @override
+  String get studyPvtWhen =>
+      'Penelitian menyarankan tes 30 hingga 60 menit setelah bangun, paling banyak tiga kali sehari. Jika tim memberi jadwal lain, ikuti jadwal tersebut.';
+
+  @override
+  String get studyPvtWhy =>
+      'Tes ini mencatat waktu reaksimu untuk membantu memperkirakan kewaspadaan dan mendukung saran pribadi.';
+
+  @override
+  String get studyPrivacy => 'Tanya jawab privasi';
+
+  @override
+  String get studyWhoQ => 'Siapa yang bisa melihat catatanku?';
+
+  @override
+  String get studyWhoA =>
+      'Lihat formulir persetujuan penelitian untuk mengetahui siapa yang dapat mengakses data. Kamu boleh bertanya sebelum mengisi.';
+
+  @override
+  String get studyWhyQ => 'Mengapa perlu mencatat?';
+
+  @override
+  String get studyWhyA =>
+      'Catatan tidur, target waktu terjaga, dan kafein digunakan untuk memberi saran. Kuesioner penelitian membahas pekerjaan merawat, keluhan tubuh, dan tidur.';
+
+  @override
+  String get studyWhatQ => 'Apa yang dicatat?';
+
+  @override
+  String get studyWhatA =>
+      'Aplikasi mencatat profil, tidur, minuman, dan target waktu terjaga yang kamu isi serta hasil tes yang kamu kirim. Kuesioner terpisah menanyakan perawatan malam, kondisi tubuh, dan suasana hati.';
+
+  @override
+  String get studyMediaQ => 'Perlukah membagikan lokasi, foto, atau rekaman?';
+
+  @override
+  String get studyMediaA =>
+      'Catatan harian tidak memerlukan lokasi, foto, rekaman suara, atau isi percakapan. Tutupi data pribadi pada tangkapan layar yang ingin kamu kirim.';
+
+  @override
+  String get studyStopQ => 'Bolehkah melewati atau berhenti?';
+
+  @override
+  String get studyStopA =>
+      'Kuesioner boleh dilewati dan aplikasi tetap bisa digunakan. Hubungi tim penelitian untuk berhenti dari penelitian atau menanyakan data yang sudah dikirim.';
+
+  @override
+  String get studyContactQ => 'Bagaimana cara menghubungi tim?';
+
+  @override
+  String get studyContactA =>
+      'Gunakan menu Masukan di beranda atau kirim email ke alamat di bawah. Jangan sertakan kata sandi atau data yang dapat mengidentifikasi pasien.';
+
+  @override
+  String get studyOK => 'Saya mengerti';
+
+  @override
+  String get studyTour => 'Panduan beranda';
+
+  @override
+  String get studyTourCalendar =>
+      'Ketuk tanggal untuk melihat catatan tidur dan minuman berkafein hari itu.';
+
+  @override
+  String get studyTourAdd =>
+      'Gunakan Tambah catatan untuk mencatat tidur, minuman, atau waktu saat kamu ingin terjaga.';
+
+  @override
+  String get studyTourDose =>
+      'Di sini kamu bisa melihat waktu dan jumlah kafein yang disarankan untuk tanggal yang dipilih.';
+
+  @override
+  String get studyTourMenu =>
+      'Buka menu di kiri atas untuk menemukan tes kewaspadaan tiga menit.';
+
+  @override
+  String get studyNext => 'Lanjut';
+
+  @override
+  String get studyDone => 'Selesai';
+
+  @override
+  String get studySleepMissing => 'Tidur tadi malam belum dicatat';
+
+  @override
+  String get studySleepNow => 'Catat sekarang';
+
+  @override
+  String get studySleepLater => 'Ingatkan lain kali';
+
+  @override
+  String get studySleepPrompt =>
+      'Luangkan sekitar 30 detik untuk mencatat kapan kamu tidur dan bangun.';
+
+  @override
+  String get studySleepHint =>
+      'Luangkan sekitar 30 detik untuk mengisi perkiraan waktu tidur dan bangun. Jika tidur 19 November dan bangun 20 November, isi kedua tanggal; beranda menghitungnya pada 20 November. Ceritakan terbangun malam dan tidur siang, termasuk yang singkat, di kuesioner harian.';
+
+  @override
+  String get studyWakeHint =>
+      'Kapan kamu ingin tetap terjaga, misalnya saat menemani seseorang untuk rehabilitasi? Kamu bisa menentukan waktu untuk hari ini atau hari berikutnya.';
+
+  @override
+  String get studyDrinkHint =>
+      'Kopi, teh, teh susu, dan minuman energi bisa dicatat belakangan. Jika kadarnya tidak diketahui, perkirakan dari jenis dan porsi lalu tandai tidak pasti.';
+
+  @override
+  String get studyManual =>
+      'Untuk minuman khusus, gunakan kadar kafein pada kemasan. Jika tidak ada angka mg, pilih jenis minuman serupa untuk perkiraan; jangan menebak angka.';
+
+  @override
+  String get studyMgTitle => 'Apa itu mg?';
+
+  @override
+  String get studyMgBody =>
+      'Miligram (mg) mengukur jumlah kafein, bukan volume minuman. Kadarnya berbeda menurut merek dan ukuran. Buka pilihan minuman untuk melihat perkiraan porsi.';
+
+  @override
+  String get studyDoseNote =>
+      'Saran hanya sebagai referensi, bukan diagnosis atau catatan konsumsi. Kamu boleh memilih tidak minum menjelang tidur. Catat jumlah yang benar-benar kamu minum.';
+
+  @override
+  String get studyBeforeForm =>
+      'Mari berkenalan. Kuesioner awal memerlukan sekitar lima menit. Tidak ada jawaban benar atau salah; kamu tetap bisa memakai aplikasi jika melewatinya.';
+
+  @override
+  String get studySections => 'Apa isi tiap bagian?';
+
+  @override
+  String get studySectionsBody =>
+      'Profil dan pekerjaan: jadwal kerja dan perawatan malam.\nTidur: ingat periode yang disebutkan pada formulir.\nKondisi tubuh: adakah keluhan fisik?\nSuasana hati: bagaimana perasaanmu? Jawab sesuai pengalamanmu.';
+
+  @override
+  String get studyFormReturn =>
+      'Membuka atau meninggalkan formulir tidak mengirim jawaban.';
+
+  @override
+  String get studyCare =>
+      'Perawatan malam: ingat apakah kamu bangun untuk membantu, berapa kali, dan apakah orang yang dirawat lebih bingung atau lebih sulit dibangunkan dari biasanya. Catat yang kamu lihat; ini bukan diagnosis. Jika khawatir, hubungi keluarga atau tenaga kesehatan.';
+
+  @override
+  String get studyPvt =>
+      'Duduk di tempat tenang dan pegang ponsel dengan stabil. Ketuk ketika tanda muncul, jangan menahan layar lebih dulu. Berhenti bila pusing atau tidak nyaman. Ikuti jadwal penelitian, tidak perlu tes setiap membuka aplikasi.';
+
+  @override
+  String get studyPvtResult =>
+      'Semakin kecil angka milidetik, semakin cepat respons pada tes ini. Bandingkan dengan hasilmu sendiri, bukan orang lain. Ini bukan diagnosis.';
+
+  @override
+  String get studyStreak =>
+      'Kamu sudah mencatat tujuh hari berturut-turut. Terima kasih!';
+
+  @override
+  String get studyIssue =>
+      'Cantumkan tanggal dan waktu. Tutupi informasi pribadi sebelum melampirkan tangkapan layar.';
+
+  @override
+  String get studyFutureSleep =>
+      'Catat tidur yang sudah terjadi setelah bangun. Periksa tanggal dan waktu bangun.';
+
+  @override
+  String get calendarWeek => 'Minggu';
+
+  @override
+  String get calendarMonth => 'Bulan';
+
+  @override
+  String get checklistComplete => 'Semua selesai';
+
+  @override
+  String stickUnitMg(Object mg) {
+    return 'Sekitar $mg mg/saset';
+  }
+
+  @override
+  String stickSingleMg(Object mg) {
+    return 'Sekitar $mg mg/stik';
+  }
+
+  @override
+  String get guideWelcomeTitle => 'Ingin tetap segar dan tidur nyenyak?';
+
+  @override
+  String get guideWelcomeBody =>
+      'WakeMate memakai catatan tidur dan minumanmu untuk menyarankan waktu dan jumlah konsumsi kafein. Saran ini hanya sebagai referensi.';
+
+  @override
+  String get guideDrinksTitle => 'Bukan hanya kopi';
+
+  @override
+  String get guideDrinksBody =>
+      'Kamu bisa mencatat kopi, teh, teh susu, atau minuman energi. Pilih minuman dan porsinya, lalu catat waktu kamu meminumnya.';
+
+  @override
+  String get guidePrivacyTitle => 'Untuk apa catatanku?';
+
+  @override
+  String get guidePrivacyBody =>
+      'Catatan tidur dan kafein dipakai untuk memberikan saran. Kuesioner penelitian membantu tim memahami hubungan antara pekerjaan merawat orang lain dan tidur.';
+
+  @override
+  String get guideStartTitle => 'Mulai dari tidur tadi malam';
+
+  @override
+  String get guideStartBody =>
+      'Periksa profilmu di beranda. Lalu catat tidur tadi malam dan tentukan kapan kamu ingin tetap segar hari ini.';
+
+  @override
+  String get guideSkip => 'Lewati';
+
+  @override
+  String get guideNext => 'Berikutnya';
+
+  @override
+  String get guideFinish => 'Mulai pakai WakeMate';
+
+  @override
   String get languageSettingsTitle => 'Pengaturan Bahasa';
 
   @override
@@ -54,6 +328,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get recommendationHistory => 'Riwayat Rekomendasi';
 
   @override
+  String get recommendationHistoryNotice => 'Hanya sebagai referensi.';
+
+  @override
   String get dailyQuestionnaire => 'Kuesioner Harian';
 
   @override
@@ -67,6 +344,40 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get pvtbAlertnessTest => 'Tes Kewaspadaan 3 Menit';
+
+  @override
+  String get pvtGuideContinue => 'Lanjut';
+
+  @override
+  String get pvtGuideDetails => 'Detail dan waktu tes';
+
+  @override
+  String get pvtGuideTap => 'Begitu hijau, langsung ketuk!';
+
+  @override
+  String get pvtGuideWait =>
+      'Tombol berubah jadi hijau setelah jeda acak 1 sampai 4 detik. Langsung ketuk sekali. Jangan ketuk terlalu awal atau tekan lama.';
+
+  @override
+  String get pvtGuideReady => 'Sudah siap?';
+
+  @override
+  String get pvtGuideSit => 'Duduk di tempat yang tenang.';
+
+  @override
+  String get pvtGuideFocus =>
+      'Pegang ponsel dengan stabil dan fokus pada tombol.';
+
+  @override
+  String get pvtGuideStop =>
+      'Hentikan tes jika kamu pusing atau merasa tidak nyaman.';
+
+  @override
+  String get pvtGuideReview => 'Lihat petunjuk lagi';
+
+  @override
+  String get pvtGuideInterrupted =>
+      'Tes terhenti. Hasil tidak disimpan. Silakan mulai lagi.';
 
   @override
   String get logout => 'Keluar';
@@ -194,10 +505,15 @@ class AppLocalizationsId extends AppLocalizations {
   String get deleted => 'Data dihapus.';
 
   @override
-  String get updateFailed => 'Gagal memperbarui';
+  String get updateFailed =>
+      'Perubahan belum bisa dikonfirmasi. Coba lagi nanti.';
 
   @override
-  String get deleteFailed => 'Gagal menghapus';
+  String get deleteFailed =>
+      'Penghapusan belum bisa dikonfirmasi. Coba lagi nanti.';
+
+  @override
+  String get drinkNameRequired => 'Masukkan nama minuman berkafein.';
 
   @override
   String get networkError => 'Kesalahan jaringan';
@@ -357,7 +673,12 @@ class AppLocalizationsId extends AppLocalizations {
   String get caffeineSaveSuccess => 'Catatan kafein disimpan.';
 
   @override
-  String get caffeineSaveFailed => 'Gagal menyimpan catatan kafein.';
+  String get caffeineSaveFailed =>
+      'Catatan kafein belum tersimpan. Coba lagi nanti.';
+
+  @override
+  String get studyFutureIntake =>
+      'Catat minuman berkafein setelah kamu meminumnya. Periksa tanggal dan waktu minum.';
 
   @override
   String get enterDrinkingTime => 'Masukkan waktu minum.';
@@ -546,7 +867,18 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get questionnaireReturnInstruction =>
-      'Setelah selesai mengisi kuesioner, tutup jendela browser dan kembali ke aplikasi WakeMate.';
+      'Isi dan kirim formulir di sini, lalu ketuk Kembali.';
+
+  @override
+  String get leaveQuestionnaire => 'Keluar dari kuesioner?';
+
+  @override
+  String get unsentQuestionnaire =>
+      'Jawaban yang belum dikirim mungkin hilang jika kamu keluar.';
+
+  @override
+  String get formExternalBlocked =>
+      'Hanya kuesioner ini yang bisa dibuka di sini.';
 
   @override
   String get baselineQuestionnaireNotConfigured =>

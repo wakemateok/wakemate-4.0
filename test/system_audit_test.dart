@@ -55,6 +55,7 @@ void main() {
             tester.element(find.byType(CaffeineHistoryPage)),
           )!;
       final button = find.text(l10n.calculateAgain);
+      expect(find.text(l10n.recommendationHistoryNotice), findsOneWidget);
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();
       expect(tester.getBottomRight(button).dy, lessThanOrEqualTo(592));
@@ -154,6 +155,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(CaffeineHistoryPage), findsOneWidget);
+      expect(
+        find.text('For reference only.'),
+        findsOneWidget,
+      );
       expect(find.textContaining('50 mg'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

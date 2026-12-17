@@ -4,6 +4,18 @@ const Duration taipeiUtcOffset = Duration(hours: 8);
 
 DateTime taipeiNow() => DateTime.now().toUtc().add(taipeiUtcOffset);
 
+// Compare Taipei wall-clock minutes, regardless of the phone's local zone.
+bool isFutureTaipeiMinute(DateTime value, {DateTime? now}) {
+  final minute = DateTime.utc(
+    value.year,
+    value.month,
+    value.day,
+    value.hour,
+    value.minute,
+  );
+  return minute.isAfter(now ?? taipeiNow());
+}
+
 DateTime taipeiDateOnly(DateTime value) {
   return DateTime(value.year, value.month, value.day);
 }

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:my_app/api/authenticated_http.dart';
+import 'package:my_app/config/first_login_guide.dart';
 import 'package:my_app/services/auth_service.dart';
 import 'package:my_app/services/notification_service.dart';
 import 'package:my_app/utils/auth_text.dart';
@@ -191,6 +192,11 @@ void main() {
       await prefs.setString('appLanguage', 'id');
       await prefs.setBool('baseline_questionnaire_prompt_seen_v2', true);
       await prefs.setBool(notificationPermissionSetupSeenKey, true);
+      await prefs.setStringList(pvtGuideAccountsKey, ['user-two']);
+      await prefs.setStringList(firstLoginGuideAccountsKey, [
+        'user-one',
+        'user-two',
+      ]);
       await auth.signOut();
       expect(auth.userId, isNull);
       expect(store.value, isNull);
@@ -198,6 +204,11 @@ void main() {
       expect(prefs.getString('appLanguage'), 'id');
       expect(prefs.getBool('baseline_questionnaire_prompt_seen_v2'), isTrue);
       expect(prefs.getBool(notificationPermissionSetupSeenKey), isTrue);
+      expect(prefs.getStringList(pvtGuideAccountsKey), ['user-two']);
+      expect(prefs.getStringList(firstLoginGuideAccountsKey), [
+        'user-one',
+        'user-two',
+      ]);
     },
   );
 

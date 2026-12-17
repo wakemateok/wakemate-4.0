@@ -101,6 +101,456 @@ abstract class AppLocalizations {
     Locale('zh', 'TW'),
   ];
 
+  /// No description provided for @stickCatalog.
+  ///
+  /// In en, this message translates to:
+  /// **'Instant coffee sticks'**
+  String get stickCatalog;
+
+  /// No description provided for @cupCatalog.
+  ///
+  /// In en, this message translates to:
+  /// **'Café drinks'**
+  String get cupCatalog;
+
+  /// No description provided for @stickSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search brand or flavor'**
+  String get stickSearch;
+
+  /// No description provided for @stickNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching coffee sticks.'**
+  String get stickNoMatch;
+
+  /// No description provided for @stickBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Each row is an alternative for the same target, not an extra serving. Check your package label.'**
+  String get stickBasis;
+
+  /// No description provided for @stickActual.
+  ///
+  /// In en, this message translates to:
+  /// **'Sachets you actually drank'**
+  String get stickActual;
+
+  /// No description provided for @stickActualHint.
+  ///
+  /// In en, this message translates to:
+  /// **'For example: 0.5, 1 or 1.25'**
+  String get stickActualHint;
+
+  /// No description provided for @stickAmountError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the amount you drank (up to 2 decimal places).'**
+  String get stickAmountError;
+
+  /// No description provided for @stickSpecs.
+  ///
+  /// In en, this message translates to:
+  /// **'{grams} g × {count} · ~{mg} mg/sachet'**
+  String stickSpecs(String grams, String count, String mg);
+
+  /// No description provided for @stickEquivalent.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ {amount} sachets'**
+  String stickEquivalent(String amount);
+
+  /// No description provided for @studyStickSpecs.
+  ///
+  /// In en, this message translates to:
+  /// **'{grams} g · ~{mg} mg/sachet ({year} study)'**
+  String studyStickSpecs(String grams, String mg, String year);
+
+  /// No description provided for @studyStickEquivalent.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ {amount} sachets · estimate only'**
+  String studyStickEquivalent(String amount);
+
+  /// No description provided for @stickCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} sachets'**
+  String stickCount(String amount);
+
+  /// No description provided for @stickSavedPrecision.
+  ///
+  /// In en, this message translates to:
+  /// **'The log stores caffeine to the nearest mg.'**
+  String get stickSavedPrecision;
+
+  /// No description provided for @studyFirstTestSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your first alertness test is complete and saved. Thank you!'**
+  String get studyFirstTestSaved;
+
+  /// No description provided for @studyPvtWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'The study suggests testing 30 to 60 minutes after waking, up to three times a day. Follow any different schedule your study team gives you.'**
+  String get studyPvtWhen;
+
+  /// No description provided for @studyPvtWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'The test records your reaction time to help estimate alertness and inform personalized suggestions.'**
+  String get studyPvtWhy;
+
+  /// No description provided for @studyPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy questions'**
+  String get studyPrivacy;
+
+  /// No description provided for @studyWhoQ.
+  ///
+  /// In en, this message translates to:
+  /// **'Who can see my records?'**
+  String get studyWhoQ;
+
+  /// No description provided for @studyWhoA.
+  ///
+  /// In en, this message translates to:
+  /// **'Your study consent form explains who can access study data. You can ask the team before answering.'**
+  String get studyWhoA;
+
+  /// No description provided for @studyWhyQ.
+  ///
+  /// In en, this message translates to:
+  /// **'Why keep records?'**
+  String get studyWhyQ;
+
+  /// No description provided for @studyWhyA.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep, alertness goals and caffeine records inform the suggestions. The separate study questionnaires cover care work, symptoms and sleep.'**
+  String get studyWhyA;
+
+  /// No description provided for @studyWhatQ.
+  ///
+  /// In en, this message translates to:
+  /// **'What is recorded?'**
+  String get studyWhatQ;
+
+  /// No description provided for @studyWhatA.
+  ///
+  /// In en, this message translates to:
+  /// **'The app records the profile, sleep, drinks and alertness goals you enter and the test results you submit. Separate study forms ask about night care, physical symptoms and mood.'**
+  String get studyWhatA;
+
+  /// No description provided for @studyMediaQ.
+  ///
+  /// In en, this message translates to:
+  /// **'Do I need to share my location, photos or recordings?'**
+  String get studyMediaQ;
+
+  /// No description provided for @studyMediaA.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily logs do not require your location, photos, audio or chat history. Hide personal details in any screenshot you choose to share.'**
+  String get studyMediaA;
+
+  /// No description provided for @studyStopQ.
+  ///
+  /// In en, this message translates to:
+  /// **'Can I skip or stop?'**
+  String get studyStopQ;
+
+  /// No description provided for @studyStopA.
+  ///
+  /// In en, this message translates to:
+  /// **'You can skip the questionnaires and still use the app. Contact the study team to withdraw from the study or ask about data already submitted.'**
+  String get studyStopA;
+
+  /// No description provided for @studyContactQ.
+  ///
+  /// In en, this message translates to:
+  /// **'How do I contact the team?'**
+  String get studyContactQ;
+
+  /// No description provided for @studyContactA.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Feedback on the home screen or write to the address below. Do not include passwords or identifiable patient information.'**
+  String get studyContactA;
+
+  /// No description provided for @studyOK.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get studyOK;
+
+  /// No description provided for @studyTour.
+  ///
+  /// In en, this message translates to:
+  /// **'Home tour'**
+  String get studyTour;
+
+  /// No description provided for @studyTourCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a date to see that day’s sleep and caffeine records.'**
+  String get studyTourCalendar;
+
+  /// No description provided for @studyTourAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Add record to log sleep or a drink, or set a time when you want to be alert.'**
+  String get studyTourAdd;
+
+  /// No description provided for @studyTourDose.
+  ///
+  /// In en, this message translates to:
+  /// **'Here you can see suggested caffeine amounts and times for the selected date.'**
+  String get studyTourDose;
+
+  /// No description provided for @studyTourMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the top-left menu to find the three-minute alertness test.'**
+  String get studyTourMenu;
+
+  /// No description provided for @studyNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get studyNext;
+
+  /// No description provided for @studyDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get studyDone;
+
+  /// No description provided for @studySleepMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Last night’s sleep is not recorded'**
+  String get studySleepMissing;
+
+  /// No description provided for @studySleepNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Log now'**
+  String get studySleepNow;
+
+  /// No description provided for @studySleepLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Remind me next time'**
+  String get studySleepLater;
+
+  /// No description provided for @studySleepPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'It takes about 30 seconds to enter when you went to bed and got up.'**
+  String get studySleepPrompt;
+
+  /// No description provided for @studySleepHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Take about 30 seconds to enter your approximate bedtime and wake time. If you went to bed Nov 19 and woke Nov 20, enter both dates; Home counts the sleep on Nov 20. Use the daily form for awakenings and naps, including short dozes.'**
+  String get studySleepHint;
+
+  /// No description provided for @studyWakeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'When do you want to be alert, for example to accompany someone to rehab? You can set a time for today or a future day.'**
+  String get studyWakeHint;
+
+  /// No description provided for @studyDrinkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Log coffee, tea, milk tea or energy drinks, even later in the day. If the amount is unknown, estimate by type and portion and mark it as uncertain.'**
+  String get studyDrinkHint;
+
+  /// No description provided for @studyManual.
+  ///
+  /// In en, this message translates to:
+  /// **'For a custom drink, use the caffeine amount on the label. If no mg value is available, use a similar drink type for an estimate instead of guessing a number.'**
+  String get studyManual;
+
+  /// No description provided for @studyMgTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What does mg mean?'**
+  String get studyMgTitle;
+
+  /// No description provided for @studyMgBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Milligrams (mg) measure caffeine, not drink volume. Amounts vary by brand and size. Open the drink options to see approximate portions.'**
+  String get studyMgBody;
+
+  /// No description provided for @studyDoseNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggestions are for reference, not a diagnosis or a record of intake. You may choose not to drink close to bedtime. Log the amount you actually drank.'**
+  String get studyDoseNote;
+
+  /// No description provided for @studyBeforeForm.
+  ///
+  /// In en, this message translates to:
+  /// **'Let’s get to know you. The initial questionnaire takes about five minutes. There are no right or wrong answers; skipping it does not block the app.'**
+  String get studyBeforeForm;
+
+  /// No description provided for @studySections.
+  ///
+  /// In en, this message translates to:
+  /// **'What do the sections cover?'**
+  String get studySections;
+
+  /// No description provided for @studySectionsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile and work: your shifts and night care.\nSleep: think about the period specified in the form.\nPhysical symptoms: what has been bothering you?\nMood: how have you been feeling? Answer based on your own experience.'**
+  String get studySectionsBody;
+
+  /// No description provided for @studyFormReturn.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening or leaving the form does not submit your answers.'**
+  String get studyFormReturn;
+
+  /// No description provided for @studyCare.
+  ///
+  /// In en, this message translates to:
+  /// **'Night care: recall whether you got up to help, how often, and whether the person seemed more confused or harder to wake than usual. Record what you saw; this is not a diagnosis. If worried, contact family or a healthcare professional.'**
+  String get studyCare;
+
+  /// No description provided for @studyPvt.
+  ///
+  /// In en, this message translates to:
+  /// **'Sit somewhere quiet and hold the phone steady. Tap only when the cue appears; do not hold the screen in advance. Stop if you feel dizzy or uncomfortable. Follow the study schedule; you need not test every time you open the app.'**
+  String get studyPvt;
+
+  /// No description provided for @studyPvtResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Fewer milliseconds mean a faster response on this test. Compare with your own earlier results, not other people. This is not a diagnosis.'**
+  String get studyPvtResult;
+
+  /// No description provided for @studyStreak.
+  ///
+  /// In en, this message translates to:
+  /// **'You logged seven days in a row. Thank you for keeping a record!'**
+  String get studyStreak;
+
+  /// No description provided for @studyIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Include the date and time. Hide any personal information before attaching a screenshot.'**
+  String get studyIssue;
+
+  /// No description provided for @studyFutureSleep.
+  ///
+  /// In en, this message translates to:
+  /// **'Log actual sleep after waking. Check the wake-up date and time.'**
+  String get studyFutureSleep;
+
+  /// No description provided for @calendarWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Week'**
+  String get calendarWeek;
+
+  /// No description provided for @calendarMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
+  String get calendarMonth;
+
+  /// No description provided for @checklistComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'All done'**
+  String get checklistComplete;
+
+  /// No description provided for @stickUnitMg.
+  ///
+  /// In en, this message translates to:
+  /// **'~{mg} mg/sachet'**
+  String stickUnitMg(Object mg);
+
+  /// No description provided for @stickSingleMg.
+  ///
+  /// In en, this message translates to:
+  /// **'~{mg} mg/stick'**
+  String stickSingleMg(Object mg);
+
+  /// No description provided for @guideWelcomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Want to stay alert and sleep well?'**
+  String get guideWelcomeTitle;
+
+  /// No description provided for @guideWelcomeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'WakeMate uses your sleep and drink records to suggest when and how much caffeine to have. The suggestions are for reference.'**
+  String get guideWelcomeBody;
+
+  /// No description provided for @guideDrinksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'More than just coffee'**
+  String get guideDrinksTitle;
+
+  /// No description provided for @guideDrinksBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Log coffee, tea, milk tea or energy drinks. Choose the drink and portion, then record when you had it.'**
+  String get guideDrinksBody;
+
+  /// No description provided for @guidePrivacyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What are my records for?'**
+  String get guidePrivacyTitle;
+
+  /// No description provided for @guidePrivacyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The app uses your sleep and caffeine records for suggestions. The research questionnaires help the team understand caregiving and sleep.'**
+  String get guidePrivacyBody;
+
+  /// No description provided for @guideStartTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Start with last night'**
+  String get guideStartTitle;
+
+  /// No description provided for @guideStartBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your profile on the home screen. Then log last night’s sleep and set the times you want to stay alert today.'**
+  String get guideStartBody;
+
+  /// No description provided for @guideSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get guideSkip;
+
+  /// No description provided for @guideNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get guideNext;
+
+  /// No description provided for @guideFinish.
+  ///
+  /// In en, this message translates to:
+  /// **'Start using WakeMate'**
+  String get guideFinish;
+
   /// No description provided for @languageSettingsTitle.
   ///
   /// In en, this message translates to:
@@ -191,6 +641,12 @@ abstract class AppLocalizations {
   /// **'History'**
   String get recommendationHistory;
 
+  /// No description provided for @recommendationHistoryNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'For reference only.'**
+  String get recommendationHistoryNotice;
+
   /// No description provided for @dailyQuestionnaire.
   ///
   /// In en, this message translates to:
@@ -220,6 +676,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'3-Minute Alertness Test'**
   String get pvtbAlertnessTest;
+
+  /// No description provided for @pvtGuideContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get pvtGuideContinue;
+
+  /// No description provided for @pvtGuideDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Test details and timing'**
+  String get pvtGuideDetails;
+
+  /// No description provided for @pvtGuideTap.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap as soon as you see green!'**
+  String get pvtGuideTap;
+
+  /// No description provided for @pvtGuideWait.
+  ///
+  /// In en, this message translates to:
+  /// **'The button turns green after a random wait of 1 to 4 seconds. Tap it once right away. Don’t tap early or hold it down.'**
+  String get pvtGuideWait;
+
+  /// No description provided for @pvtGuideReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to start?'**
+  String get pvtGuideReady;
+
+  /// No description provided for @pvtGuideSit.
+  ///
+  /// In en, this message translates to:
+  /// **'Sit somewhere you won’t be interrupted.'**
+  String get pvtGuideSit;
+
+  /// No description provided for @pvtGuideFocus.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold your phone steady and focus on the button.'**
+  String get pvtGuideFocus;
+
+  /// No description provided for @pvtGuideStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop the test if you feel dizzy or unwell.'**
+  String get pvtGuideStop;
+
+  /// No description provided for @pvtGuideReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review instructions'**
+  String get pvtGuideReview;
+
+  /// No description provided for @pvtGuideInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'Test interrupted. No result was saved. Please start again.'**
+  String get pvtGuideInterrupted;
 
   /// No description provided for @logout.
   ///
@@ -464,14 +980,20 @@ abstract class AppLocalizations {
   /// No description provided for @updateFailed.
   ///
   /// In en, this message translates to:
-  /// **'Update failed'**
+  /// **'Could not confirm the update. Please try again later.'**
   String get updateFailed;
 
   /// No description provided for @deleteFailed.
   ///
   /// In en, this message translates to:
-  /// **'Delete failed'**
+  /// **'Could not confirm deletion. Please try again later.'**
   String get deleteFailed;
+
+  /// No description provided for @drinkNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the name of the drink.'**
+  String get drinkNameRequired;
 
   /// No description provided for @networkError.
   ///
@@ -776,8 +1298,14 @@ abstract class AppLocalizations {
   /// No description provided for @caffeineSaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Failed to save caffeine record.'**
+  /// **'Could not save your caffeine record. Please try again later.'**
   String get caffeineSaveFailed;
+
+  /// No description provided for @studyFutureIntake.
+  ///
+  /// In en, this message translates to:
+  /// **'Log your drink after you have it. Check the date and time.'**
+  String get studyFutureIntake;
 
   /// No description provided for @enterDrinkingTime.
   ///
@@ -1130,8 +1658,26 @@ abstract class AppLocalizations {
   /// No description provided for @questionnaireReturnInstruction.
   ///
   /// In en, this message translates to:
-  /// **'After completing the questionnaire, close the browser window and switch back to the WakeMate app.'**
+  /// **'Fill out and submit the form here. Then tap Back.'**
   String get questionnaireReturnInstruction;
+
+  /// No description provided for @leaveQuestionnaire.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave the questionnaire?'**
+  String get leaveQuestionnaire;
+
+  /// No description provided for @unsentQuestionnaire.
+  ///
+  /// In en, this message translates to:
+  /// **'If you haven’t submitted your answers, leaving may discard them.'**
+  String get unsentQuestionnaire;
+
+  /// No description provided for @formExternalBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Only this questionnaire opens here.'**
+  String get formExternalBlocked;
 
   /// No description provided for @baselineQuestionnaireNotConfigured.
   ///

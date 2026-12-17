@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:my_app/services/auth_service.dart';
 import 'package:my_app/services/google_login_service.dart';
 import 'package:my_app/utils/auth_text.dart';
-import 'package:my_app/widgets/google_sign_in_button.dart';
+import 'package:my_app/widgets/google_sign_in_button.dart'
+    if (dart.library.js_interop) 'package:my_app/widgets/google_sign_in_button_web.dart';
 
 class GoogleAccountPage extends StatefulWidget {
   const GoogleAccountPage({super.key, this.auth, this.google});
@@ -39,7 +40,10 @@ class _GoogleAccountPageState extends State<GoogleAccountPage> {
     super.dispose();
   }
 
-  Future<void> _link(GoogleLoginConfiguration configuration) async {
+  Future<void> _link(
+    GoogleLoginConfiguration configuration,
+    String? token,
+  ) async {
     if (_busy) return;
     if (_password.text.isEmpty) {
       setState(() => _error = 'invalid_current_password');
@@ -50,7 +54,11 @@ class _GoogleAccountPageState extends State<GoogleAccountPage> {
       _error = null;
     });
     try {
-      final linked = await _google.link(configuration, _password.text);
+      final linked = await _google.link(
+        configuration,
+        _password.text,
+        webIdToken: token,
+      );
       if (mounted && linked) {
         _password.clear();
         setState(() {});
@@ -152,9 +160,11 @@ class _GoogleAccountPageState extends State<GoogleAccountPage> {
                         ),
                         const SizedBox(height: 24),
                         GoogleSignInButton(
+                          clientId: config.serverClientId!,
                           linking: true,
                           busy: _busy,
-                          onPressed: _busy ? null : () => _link(config),
+                          onPressed:
+                              _busy ? null : (token) => _link(config, token),
                         ),
                       ],
                     );

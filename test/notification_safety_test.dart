@@ -26,6 +26,8 @@ void main() {
   var failInitialization = false;
   var rejectInitialization = false;
   var failExactOnce = false;
+  int? failCancel;
+  var failQuery = false;
 
   Map<String, dynamic> recommendation(DateTime time, [int amount = 25]) => {
     'recommended_caffeine_intake_timing': time.toUtc().toIso8601String(),
@@ -49,6 +51,8 @@ void main() {
     failInitialization = false;
     rejectInitialization = false;
     failExactOnce = false;
+    failCancel = null;
+    failQuery = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           calls.add(call);
@@ -67,6 +71,7 @@ void main() {
             case 'requestNotificationsPermission':
               return allowed;
             case 'pendingNotificationRequests':
+              if (failQuery) throw PlatformException(code: 'query_failed');
               return pending.values.toList();
             case 'zonedSchedule':
               if (failExactOnce) {
@@ -82,6 +87,10 @@ void main() {
               };
               return null;
             case 'cancel':
+              if (failCancel != null &&
+                  (call.arguments as Map)['id'] == failCancel) {
+                throw PlatformException(code: 'cancel_failed');
+              }
               pending.remove((call.arguments as Map)['id']);
               return null;
             default:
@@ -94,6 +103,56 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
   });
+
+  test(
+    'unavailable Android on sign-out preserves just the pending IDs for retry',
+    () async {
+      await replace([
+        recommendation(DateTime.now().add(const Duration(hours: 2))),
+      ]);
+      final prefs = await SharedPreferences.getInstance();
+      final id = pending.keys.single;
+      service = NotificationService.forTesting();
+      failInitialization = true;
+      await expectLater(
+        service.cancelCaffeineReminders(),
+        throwsA(isA<PlatformException>()),
+      );
+      expect(prefs.getStringList(NotificationService.pendingCleanupKey), [
+        '$id',
+      ]);
+      await prefs.remove('caffeine_reminder_notification_ids');
+      failQuery = true;
+      await service.cancelCaffeineReminders();
+      expect(pending, isEmpty);
+      expect(prefs.containsKey(NotificationService.pendingCleanupKey), isFalse);
+    },
+  );
+
+  test(
+    'a failed cancel does not block the other alarms when Android queries fail',
+    () async {
+      final now = DateTime.now();
+      await replace([
+        recommendation(now.add(const Duration(hours: 2))),
+        recommendation(now.add(const Duration(hours: 4))),
+      ]);
+      expect(pending, hasLength(2));
+      final id = pending.keys.first;
+      failCancel = id;
+      failQuery = true;
+      await expectLater(service.cancelCaffeineReminders(), throwsStateError);
+      final prefs = await SharedPreferences.getInstance();
+      expect(pending.keys, [id]);
+      expect(prefs.getStringList(NotificationService.pendingCleanupKey), [
+        '$id',
+      ]);
+      failCancel = null;
+      await service.cancelCaffeineReminders();
+      expect(pending, isEmpty);
+      expect(prefs.containsKey(NotificationService.pendingCleanupKey), isFalse);
+    },
+  );
 
   test(
     'repeated calculation and duplicate input keep one reminder and one log',

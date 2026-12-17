@@ -9,6 +9,9 @@ import 'package:my_app/utils/recommendation_deduplication.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'CaffeineRecommendationPage.dart';
+import 'package:my_app/widgets/app_page_route.dart';
+import 'package:my_app/widgets/record_styles.dart';
+import 'drink_match_page.dart';
 
 class CaffeineHistoryPage extends StatefulWidget {
   final String userId;
@@ -106,37 +109,6 @@ class _CaffeineHistoryPageState extends State<CaffeineHistoryPage> {
     }
   }
 
-  Future<void> _clearDataForSelectedDate() async {
-    final prefs = await SharedPreferences.getInstance();
-    final dataStr =
-        prefs.getString('caffeine_recommendations_${widget.userId}') ?? '[]';
-    List<dynamic> data = dataStr.isNotEmpty ? jsonDecode(dataStr) : [];
-
-    final selectedDateStr = DateFormat(
-      'yyyy-MM-dd',
-    ).format(widget.selectedDate);
-
-    data =
-        data.where((item) {
-          final timingStr =
-              item['recommended_caffeine_intake_timing']?.toString() ?? '';
-          if (timingStr.isEmpty) return true;
-          final localDateTime = _parseAndLocalize(timingStr);
-          if (localDateTime == null) return true;
-          return DateFormat('yyyy-MM-dd').format(localDateTime) !=
-              selectedDateStr;
-        }).toList();
-
-    await prefs.setString(
-      'caffeine_recommendations_${widget.userId}',
-      jsonEncode(data),
-    );
-
-    if (mounted) {
-      setState(() => _allData = data);
-    }
-  }
-
   DateTime? _parseAndLocalize(String? datetimeStr) {
     return apiTimestampToTaipei(datetimeStr);
   }
@@ -179,21 +151,16 @@ class _CaffeineHistoryPageState extends State<CaffeineHistoryPage> {
       _refreshServer = true;
     });
     final navigator = Navigator.of(context);
-    try {
-      await _clearDataForSelectedDate();
-    } catch (error) {
-      debugPrint('Recommendation cache could not be cleared: $error');
-    }
-    if (!mounted) return;
     await navigator.push(
-      MaterialPageRoute(
-        builder:
-            (context) => CaffeineRecommendationPage(
-              userId: widget.userId,
-              selectedDate: widget.selectedDate,
-              forceRecalculate: true,
-              repository: _repository,
-            ),
+      appPageRoute<void>(
+        context,
+        CaffeineRecommendationPage(
+          userId: widget.userId,
+          selectedDate: widget.selectedDate,
+          forceRecalculate: true,
+          repository: _repository,
+        ),
+        immediate: true,
       ),
     );
     if (mounted) {
@@ -207,13 +174,7 @@ class _CaffeineHistoryPageState extends State<CaffeineHistoryPage> {
       onPressed: _recalculating ? null : _recalculateSelectedDate,
       icon: const Icon(Icons.auto_graph),
       label: Text(l10n.calculateAgain),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: _accentColor,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        elevation: 5,
-      ),
+      style: RecordStyles.save,
     );
   }
 
@@ -240,132 +201,183 @@ class _CaffeineHistoryPageState extends State<CaffeineHistoryPage> {
         ),
       ),
       body: SafeArea(
-        child:
-            _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _loadFailed
-                ? Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(l10n.networkError, textAlign: TextAlign.center),
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
-                          key: const ValueKey('recommendation-history-retry'),
-                          onPressed: _loadData,
-                          icon: const Icon(Icons.refresh),
-                          label: Text(l10n.retry),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                l10n.recommendationHistoryNotice,
+                textAlign: TextAlign.center,
+              ),
+            ),
+            Expanded(
+              child:
+                  _loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : _loadFailed
+                      ? Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                l10n.networkError,
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 16),
+                              FilledButton.icon(
+                                key: const ValueKey(
+                                  'recommendation-history-retry',
+                                ),
+                                onPressed: _loadData,
+                                icon: const Icon(Icons.refresh),
+                                label: Text(l10n.retry),
+                              ),
+                            ],
+                          ),
                         ),
-                      ],
-                    ),
-                  ),
-                )
-                : hasHistory
-                ? ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: historyForSelectedDate.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == historyForSelectedDate.length) {
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 4, bottom: 20),
-                        child: Center(child: _buildRecalculateButton(l10n)),
-                      );
-                    }
+                      )
+                      : hasHistory
+                      ? ListView.builder(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: historyForSelectedDate.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == historyForSelectedDate.length) {
+                            return Padding(
+                              padding: const EdgeInsets.only(
+                                top: 4,
+                                bottom: 20,
+                              ),
+                              child: Center(
+                                child: _buildRecalculateButton(l10n),
+                              ),
+                            );
+                          }
 
-                    final item = historyForSelectedDate[index];
-                    final recommendedTimingStr =
-                        item['recommended_caffeine_intake_timing']
-                            ?.toString() ??
-                        '';
-                    final recommendedAmount =
-                        item['recommended_caffeine_amount'] ?? 'N/A';
+                          final item = historyForSelectedDate[index];
+                          final recommendedTimingStr =
+                              item['recommended_caffeine_intake_timing']
+                                  ?.toString() ??
+                              '';
+                          final recommendedAmount =
+                              item['recommended_caffeine_amount'] ?? 'N/A';
 
-                    final localDateTime = _parseAndLocalize(
-                      recommendedTimingStr,
-                    );
-                    final formattedTime =
-                        localDateTime != null
-                            ? DateFormat('HH:mm').format(localDateTime)
-                            : 'N/A';
+                          final localDateTime = _parseAndLocalize(
+                            recommendedTimingStr,
+                          );
+                          final formattedTime =
+                              localDateTime != null
+                                  ? DateFormat('HH:mm').format(localDateTime)
+                                  : 'N/A';
 
-                    return Card(
-                      color: _cardColor,
-                      elevation: 4,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${l10n.recommendationItem} #${index + 1}',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: _primaryColor,
+                          return Card(
+                            color: _cardColor,
+                            elevation: 4,
+                            margin: const EdgeInsets.only(bottom: 16),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${l10n.recommendationItem} #${index + 1}',
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.bold,
+                                      color: _primaryColor,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _buildDataRow(
+                                    icon: Icons.access_time_filled,
+                                    title: l10n.recommendedTiming,
+                                    content: formattedTime,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  _buildDataRow(
+                                    icon: Icons.local_cafe,
+                                    title: l10n.recommendedAmount,
+                                    content: '$recommendedAmount mg',
+                                  ),
+                                  if (localDateTime != null &&
+                                      recommendedAmount is num &&
+                                      recommendedAmount > 0 &&
+                                      recommendedAmount <= 500)
+                                    TextButton.icon(
+                                      icon: const Icon(Icons.coffee_outlined),
+                                      label: Text(l10n.stickCatalog),
+                                      onPressed: () async {
+                                        final saved = await Navigator.of(
+                                          context,
+                                        ).push<bool>(
+                                          MaterialPageRoute(
+                                            builder:
+                                                (_) => DrinkMatchPage(
+                                                  userId: widget.userId,
+                                                  targetMg:
+                                                      recommendedAmount
+                                                          .toDouble(),
+                                                  recommendedAt: localDateTime,
+                                                ),
+                                          ),
+                                        );
+                                        if (saved == true && mounted) {
+                                          setState(() => _refreshServer = true);
+                                          await _loadData();
+                                        }
+                                      },
+                                    ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            _buildDataRow(
-                              icon: Icons.access_time_filled,
-                              title: l10n.recommendedTiming,
-                              content: formattedTime,
+                          );
+                        },
+                      )
+                      : Center(
+                        child: SingleChildScrollView(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.coffee_outlined,
+                                  size: 80,
+                                  color: _accentColor.withValues(alpha: 0.5),
+                                ),
+                                const SizedBox(height: 24),
+                                Text(
+                                  l10n.noRecommendationsForDate,
+                                  style: TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.bold,
+                                    color: _textColor.withValues(alpha: 0.7),
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  l10n.noRecommendationBody,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    color: _textColor.withValues(alpha: 0.5),
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 30),
+                                _buildRecalculateButton(l10n),
+                              ],
                             ),
-                            const SizedBox(height: 12),
-                            _buildDataRow(
-                              icon: Icons.local_cafe,
-                              title: l10n.recommendedAmount,
-                              content: '$recommendedAmount mg',
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    );
-                  },
-                )
-                : Center(
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.coffee_outlined,
-                            size: 80,
-                            color: _accentColor.withValues(alpha: 0.5),
-                          ),
-                          const SizedBox(height: 24),
-                          Text(
-                            l10n.noRecommendationsForDate,
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: _textColor.withValues(alpha: 0.7),
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            l10n.noRecommendationBody,
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: _textColor.withValues(alpha: 0.5),
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 30),
-                          _buildRecalculateButton(l10n),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -4,17 +4,19 @@ import 'package:my_app/utils/auth_text.dart';
 class GoogleSignInButton extends StatelessWidget {
   const GoogleSignInButton({
     super.key,
+    required this.clientId,
     required this.onPressed,
     this.linking = false,
     this.busy = false,
   });
-  final VoidCallback? onPressed;
+  final String clientId;
+  final ValueChanged<String?>? onPressed;
   final bool linking;
   final bool busy;
 
   @override
   Widget build(BuildContext context) => OutlinedButton(
-    onPressed: onPressed,
+    onPressed: onPressed == null ? null : () => onPressed!(null),
     style: OutlinedButton.styleFrom(
       foregroundColor: const Color(0xFF1F1F1F),
       backgroundColor: Colors.white,

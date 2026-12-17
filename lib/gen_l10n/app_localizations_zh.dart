@@ -9,10 +9,257 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get stickCatalog => '条装咖啡';
+
+  @override
+  String get cupCatalog => '现调咖啡因饮料';
+
+  @override
+  String get stickSearch => '找品牌或口味';
+
+  @override
+  String get stickNoMatch => '没找到这款条装咖啡。';
+
+  @override
+  String get stickBasis => '每款都是同一个建议量的换算，不是加起来喝。请对照手上的包装。';
+
+  @override
+  String get stickActual => '你实际喝了几条？';
+
+  @override
+  String get stickActualHint => '例如 0.5、1 或 1.25 条';
+
+  @override
+  String get stickAmountError => '请填实际喝的条数，可填到小数点后两位。';
+
+  @override
+  String stickSpecs(String grams, String count, String mg) {
+    return '$grams g × $count 条装 · 每条约 $mg mg';
+  }
+
+  @override
+  String stickEquivalent(String amount) {
+    return '约 $amount 条';
+  }
+
+  @override
+  String studyStickSpecs(String grams, String mg, String year) {
+    return '$grams g · 每包约 $mg mg（$year 年研究）';
+  }
+
+  @override
+  String studyStickEquivalent(String amount) {
+    return '约 $amount 包 · 仅供参考';
+  }
+
+  @override
+  String stickCount(String amount) {
+    return '$amount 条';
+  }
+
+  @override
+  String get stickSavedPrecision => '记录的咖啡因量会四舍五入到整数 mg。';
+
+  @override
+  String get studyFirstTestSaved => '第一次测完了，结果已存好！';
+
+  @override
+  String get studyPvtWhen => '可在起床後 30 到 60 分钟测，一天最多三次。研究团队另有安排时，照安排做就好。';
+
+  @override
+  String get studyPvtWhy => '测试会记下你反应有多快，帮助了解你的清醒状态，作为给你建议的参考。';
+
+  @override
+  String get studyPrivacy => '隱私說明 Q&A';
+
+  @override
+  String get studyWhoQ => '谁能看我的记录？';
+
+  @override
+  String get studyWhoA => '谁能看资料，以研究同意书为准。不清楚的地方，可以先问研究团队再填。';
+
+  @override
+  String get studyWhyQ => '為什麼要記錄？';
+
+  @override
+  String get studyWhyA => 'App 用你的睡眠、清醒目标和咖啡因记录给建议。研究问卷另外了解你的照护工作、身体感受和睡眠。';
+
+  @override
+  String get studyWhatQ => '會記哪些資料？';
+
+  @override
+  String get studyWhatA =>
+      '会记下你的基本资料、睡眠、喝过的咖啡因饮料、清醒目标和送出的测试结果。问卷还会问夜间照护、身体和心情。';
+
+  @override
+  String get studyMediaQ => '需要提供位置、照片或錄音嗎？';
+
+  @override
+  String get studyMediaA => '平常记录不用提供位置、照片、录音或聊天内容。回报问题要附截图时，记得遮住个人信息。';
+
+  @override
+  String get studyStopQ => '可以先不填或停止嗎？';
+
+  @override
+  String get studyStopA => '不填问卷也能用 App。想退出研究，或想知道交出去的资料怎麽处理，可以问研究团队。';
+
+  @override
+  String get studyContactQ => '有問題怎麼聯絡？';
+
+  @override
+  String get studyContactA => '你可以点首页的「问题回报」，或写信到下方邮箱。不要附密码或能认出病人身分的资料。';
+
+  @override
+  String get studyOK => '我了解了';
+
+  @override
+  String get studyTour => '首頁導覽';
+
+  @override
+  String get studyTourCalendar => '点日期，看那天的睡眠和咖啡因饮料记录。';
+
+  @override
+  String get studyTourAdd => '用「新增记录」记下睡眠、喝过的咖啡因饮料，或设置想保持清醒的时段。';
+
+  @override
+  String get studyTourDose => '看这天的建议：什麽时候喝、喝多少。';
+
+  @override
+  String get studyTourMenu => '打開左上角選單，就能找到三分鐘清醒度測驗。';
+
+  @override
+  String get studyNext => '下一步';
+
+  @override
+  String get studyDone => '完成';
+
+  @override
+  String get studySleepMissing => '昨晚的睡眠還沒記';
+
+  @override
+  String get studySleepNow => '現在填';
+
+  @override
+  String get studySleepLater => '下次再提醒';
+
+  @override
+  String get studySleepPrompt => '現在花約 30 秒，記下上床和起床時間。';
+
+  @override
+  String get studySleepHint =>
+      '昨晚几点上床、几点起床？填大概时间就好，约 30 秒。跨日要填实际日期：11/19 上床、11/20 起床，就算在 11/20。半夜醒来或白天小睡（含打盹），可记在每日问卷。';
+
+  @override
+  String get studyWakeHint => '你几点需要保持清醒？例如下午陪人去复健。今天或之後的时段都能先设好。';
+
+  @override
+  String get studyDrinkHint =>
+      '咖啡、茶、奶茶和能量饮料都可以记，也能补记。含量不清楚？选相近的咖啡因饮料和份量，再勾「份量不确定」。';
+
+  @override
+  String get studyManual => '自订咖啡因饮料时，看包装上的咖啡因含量。找不到 mg？选相近的类型估算，不用猜。';
+
+  @override
+  String get studyMgTitle => 'mg 是什麼？';
+
+  @override
+  String get studyMgBody =>
+      'mg（毫克）指咖啡因的量，不是杯子大小。品牌和杯型都会影响含量。点「查看咖啡因饮料」看相当於几杯或几包。';
+
+  @override
+  String get studyDoseNote => '建议仅供参考，不是诊断。快睡了可以不喝；喝了再记实际份量。';
+
+  @override
+  String get studyBeforeForm => '初始问卷约 5 分钟，答案没有对错。现在不填也能用 App。';
+
+  @override
+  String get studySections => '各段會問什麼？';
+
+  @override
+  String get studySectionsBody =>
+      '工作：你的班别、晚上怎麽照护。\n睡眠：回想题目里那段时间睡得怎麽样。\n身体：有哪里不舒服？\n心情：最近感觉怎麽样？';
+
+  @override
+  String get studyFormReturn => '离开问卷不会自动送出答案。';
+
+  @override
+  String get studyCare =>
+      '昨晚有起来照护吗？大约几次？对方有比平常迷糊或难叫醒吗？照你看到的填就好，这不是诊断。担心的话，请联系家属或医疗人员。';
+
+  @override
+  String get studyPvt =>
+      '找个不会被打扰的地方坐好，拿稳手机。看到提示再点，不要先按住。头晕或不舒服就停下来。不用每次开 App 都测，照研究团队的安排就好。';
+
+  @override
+  String get studyPvtResult => '毫秒数越小，这次反应越快。和自己以前的结果比就好。这不是诊断。';
+
+  @override
+  String get studyStreak => '你已经连续记了七天，谢谢你！';
+
+  @override
+  String get studyIssue => '问题是哪天、几点发生的？附截图前，记得遮住个人信息。';
+
+  @override
+  String get studyFutureSleep => '起床後才能记睡眠。请看看起床日期和时间有没有填错。';
+
+  @override
+  String get calendarWeek => '周';
+
+  @override
+  String get calendarMonth => '月';
+
+  @override
+  String get checklistComplete => '已全部完成';
+
+  @override
+  String stickUnitMg(Object mg) {
+    return '每包约 $mg mg';
+  }
+
+  @override
+  String stickSingleMg(Object mg) {
+    return '每条约 $mg mg';
+  }
+
+  @override
+  String get guideWelcomeTitle => '想提神，又怕睡不好？';
+
+  @override
+  String get guideWelcomeBody =>
+      'WakeMate 会根据你的睡眠和咖啡因饮料记录，建议什么时候喝、喝多少。这些建议仅供参考。';
+
+  @override
+  String get guideDrinksTitle => '不只咖啡，茶也可以记';
+
+  @override
+  String get guideDrinksBody => '咖啡、茶、奶茶和能量饮料都可以记。选择咖啡因饮料和分量，再记下喝的时间。';
+
+  @override
+  String get guidePrivacyTitle => '为什麽要记这些？';
+
+  @override
+  String get guidePrivacyBody => '睡眠和咖啡因记录用来提供建议。研究问卷则帮助团队了解照顾工作和睡眠的关系。';
+
+  @override
+  String get guideStartTitle => '从昨晚的睡眠开始';
+
+  @override
+  String get guideStartBody => '先确认基本资料，再记昨晚的睡眠，最後设好今天想保持清醒的时段。';
+
+  @override
+  String get guideSkip => '略过';
+
+  @override
+  String get guideNext => '下一张';
+
+  @override
+  String get guideFinish => '开始使用 WakeMate';
+
+  @override
   String get languageSettingsTitle => '语言设置';
 
   @override
-  String get selectYourLanguage => '选择您的偏好语言';
+  String get selectYourLanguage => '选择你要用的语言';
 
   @override
   String get caffeineIntake => '咖啡因摄取';
@@ -54,6 +301,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recommendationHistory => '推荐记录';
 
   @override
+  String get recommendationHistoryNotice => '仅供参考';
+
+  @override
   String get dailyQuestionnaire => '每日问卷';
 
   @override
@@ -67,6 +317,36 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pvtbAlertnessTest => '三分钟清醒度测试';
+
+  @override
+  String get pvtGuideContinue => '继续';
+
+  @override
+  String get pvtGuideDetails => '测试内容与建议时间';
+
+  @override
+  String get pvtGuideTap => '看到绿色，马上按下！';
+
+  @override
+  String get pvtGuideWait => '按钮会在 1 到 4 秒后随机变绿。变绿就立刻点一下，不要提前按，也不要长按。';
+
+  @override
+  String get pvtGuideReady => '准备好了吗？';
+
+  @override
+  String get pvtGuideSit => '找个不会被打扰的地方坐好。';
+
+  @override
+  String get pvtGuideFocus => '拿稳手机，专心看着按钮。';
+
+  @override
+  String get pvtGuideStop => '头晕或不舒服时，请停止测试。';
+
+  @override
+  String get pvtGuideReview => '重新查看说明';
+
+  @override
+  String get pvtGuideInterrupted => '测试中断了，这次不会保存。请重新开始测试。';
 
   @override
   String get logout => '登出';
@@ -90,7 +370,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get dailyQuestionnaireReminder => '每日问卷提醒';
 
   @override
-  String get dailyQuestionnaireMessage => '请依照今天的状况填写每日问卷。已填过或想晚点填，可以先略过。';
+  String get dailyQuestionnaireMessage => '记一下今天的状况吧。已经填过或想晚点填，可以先略过。';
 
   @override
   String get remindLater => '稍后提醒';
@@ -99,10 +379,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get skipToday => '今天先略过';
 
   @override
-  String get questionnaireLoading => '每日问卷链接载入中，请稍后再试';
+  String get questionnaireLoading => '问卷正在加载，等一下再试。';
 
   @override
-  String get questionnaireNotConfigured => '尚未设置问卷链接';
+  String get questionnaireNotConfigured => '问卷连结还没设好';
 
   @override
   String get openFailed => '无法打开链接';
@@ -111,7 +391,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get allInputHistory => '全部输入历史';
 
   @override
-  String get allInputHistorySubtitle => '目前显示所有有效记录，可在这里编辑或删除旧资料。';
+  String get allInputHistorySubtitle => '这里列出所有有效记录。你可以修改或删除旧记录。';
 
   @override
   String get historyLoading => '正在读取输入历史...';
@@ -120,13 +400,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noInputRecords => '目前没有输入记录';
 
   @override
-  String get noSleepRecords => '尚无睡眠记录';
+  String get noSleepRecords => '还没有睡眠记录';
 
   @override
-  String get noWakeRecords => '尚无目标清醒时段';
+  String get noWakeRecords => '还没设置清醒时段';
 
   @override
-  String get noCaffeineRecords => '尚无咖啡因记录';
+  String get noCaffeineRecords => '还没有咖啡因记录';
 
   @override
   String get startTime => '开始时间';
@@ -135,16 +415,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get endTime => '结束时间';
 
   @override
-  String get drinkingTime => '饮用时间';
+  String get drinkingTime => '喝的时间';
 
   @override
-  String get drinkName => '饮品名称';
+  String get drinkName => '咖啡因饮料名称';
 
   @override
   String get caffeineAmountMg => '咖啡因含量 mg';
 
   @override
-  String get duration => '总时长';
+  String get duration => '总时间';
 
   @override
   String get hours => '小时';
@@ -168,19 +448,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get confirmDelete => '确认删除';
 
   @override
-  String get deleteConfirmMessage => '确定要删除这笔资料吗？删除后后端会重新计算。';
+  String get deleteConfirmMessage => '要删除这笔记录吗？删除後会重新计算。';
 
   @override
   String get chooseDateTime => '选择日期时间';
 
   @override
-  String get dateTimeHelper => '可手动输入，例如 2026-06-23 19:30';
+  String get dateTimeHelper => '也可以直接输入，例如 2026-06-23 19:30';
 
   @override
-  String get invalidDateTimeFormat => '请使用 yyyy-MM-dd HH:mm 格式';
+  String get invalidDateTimeFormat => '请照这个格式填：2026-06-23 19:30';
 
   @override
-  String get endAfterStart => '结束时间必须晚于开始时间';
+  String get endAfterStart => '结束时间要比开始时间晚';
 
   @override
   String get updated => '资料已更新';
@@ -189,10 +469,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deleted => '资料已删除';
 
   @override
-  String get updateFailed => '更新失败';
+  String get updateFailed => '还没确认是否保存成功，请稍后再试。';
 
   @override
-  String get deleteFailed => '删除失败';
+  String get deleteFailed => '还没确认是否删除，请稍后再试。';
+
+  @override
+  String get drinkNameRequired => '请填咖啡因饮料名称。';
 
   @override
   String get networkError => '网络错误';
@@ -201,7 +484,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wakePageTitle => '设置目标清醒时段';
 
   @override
-  String get wakeInstruction => '请输入希望保持清醒或专注的时段。若要测试推荐，可输入未来时段。';
+  String get wakeInstruction => '填入你想保持清醒或专心的时段，也可以先填之後的时段。';
 
   @override
   String get wakeSlot => '清醒时段';
@@ -216,19 +499,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wakeSaveSuccess => '目标清醒时段已保存';
 
   @override
-  String get wakeSavePartial => '部分目标清醒时段未成功保存';
+  String get wakeSavePartial => '有些清醒时段没存好';
 
   @override
-  String get wakeSaveFailed => '目标清醒时段保存失败';
+  String get wakeSaveFailed => '清醒时段没存好';
 
   @override
-  String get deleteOldRecordsWarning => '旧资料清除失败，但新资料仍已尝试送出。如有重复，请到输入历史删除。';
+  String get deleteOldRecordsWarning => '旧记录没删掉，新记录已尝试送出。请到「输入历史」看看，有重复再删。';
 
   @override
   String get sleepPageTitle => '新增实际睡眠周期';
 
   @override
-  String get sleepInstruction => '请输入实际入睡时间与最后起床时间。';
+  String get sleepInstruction => '填入你几点睡着、最後几点起床。';
 
   @override
   String get sleepStart => '入睡时间';
@@ -240,7 +523,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get saveSleep => '保存睡眠周期';
 
   @override
-  String get sleepTooLong => '睡眠周期不可超过 48 小时';
+  String get sleepTooLong => '一次最多记 48 小时的睡眠';
 
   @override
   String get sleepSaveSuccess => '睡眠周期已保存';
@@ -255,7 +538,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get calculatingRecommendation => '正在计算咖啡因推荐...';
 
   @override
-  String get recommendationNote => '如果 Render 服务正在唤醒，可能需要等一下。';
+  String get recommendationNote => '服务刚启动时可能会慢一点。';
 
   @override
   String get recommendationFetched => '推荐结果已更新';
@@ -268,7 +551,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noRecommendationBody =>
-      '请确认已保存未来的目标清醒时段与实际睡眠周期。如果模型判断清醒度已足够，也可能不产生咖啡因推荐。';
+      '先看看有没有存好实际睡眠和接下来的清醒时段。如果算出来你已经够清醒，也可能没有推荐。';
 
   @override
   String get retry => '重试';
@@ -310,7 +593,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get estimateCaffeine => '估算咖啡因';
 
   @override
-  String get chooseDrinkType => '选择饮品类型';
+  String get chooseDrinkType => '选咖啡因饮料类型';
 
   @override
   String get chooseAmount => '选择份量';
@@ -331,10 +614,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get uncertainAmount => '份量不确定';
 
   @override
-  String get uncertainAmountHelp => '若容量或浓淡只是约略估算，请开启此选项。';
+  String get uncertainAmountHelp => '容量或浓淡是估的？勾选这项就好。';
 
   @override
-  String get otherDrink => '其他饮品';
+  String get otherDrink => '其他咖啡因饮料';
 
   @override
   String get manualInput => '手动输入';
@@ -346,16 +629,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get caffeineSaveSuccess => '咖啡因记录已保存';
 
   @override
-  String get caffeineSaveFailed => '咖啡因记录保存失败';
+  String get caffeineSaveFailed => '咖啡因记录没存好，请稍后再试。';
 
   @override
-  String get enterDrinkingTime => '请输入饮用时间';
+  String get studyFutureIntake => '喝了咖啡因饮料才能记录，请确认饮用时间。';
+
+  @override
+  String get enterDrinkingTime => '请填你喝的时间';
 
   @override
   String get enterPositiveCaffeine => '请输入大于 0 的咖啡因含量';
 
   @override
-  String get caffeineIntro => '可选择台大医院附近商品，或手动估算咖啡因。若有对应翻译，商品细节会依照目前 App 语言显示。';
+  String get caffeineIntro => '可以选台大医院附近的商品，或自己估算咖啡因含量。';
 
   @override
   String get loginWelcome => '欢迎回来';
@@ -364,7 +650,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginTitle => '登录';
 
   @override
-  String get loginSubtitle => '请输入 Email 和密码';
+  String get loginSubtitle => '用邮箱和密码登入';
 
   @override
   String get passwordLabel => '密码';
@@ -373,28 +659,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginButton => '登录';
 
   @override
-  String get loginMissingCredentials => '请输入 Email 和密码。';
+  String get loginMissingCredentials => '请填邮箱和密码。';
 
   @override
   String get loginSuccessPrefix => '登录成功';
 
   @override
-  String get loginMissingUserId => '登录成功，但未收到使用者 ID。';
+  String get loginMissingUserId => '登入後没收到账号资料，请再试一次。';
 
   @override
-  String get loginInvalidCredentials => '登录失败：Email 或密码错误。';
+  String get loginInvalidCredentials => '邮箱或密码不对。';
 
   @override
   String get loginFailedPrefix => '登录失败';
 
   @override
-  String get serverUnknownError => '未知的服务器错误。';
+  String get serverUnknownError => '服务器出了点问题，请稍後再试。';
 
   @override
-  String get serverInvalidResponse => '服务器返回无效回应。';
+  String get serverInvalidResponse => '读不到服务器传回的资料，请再试一次。';
 
   @override
-  String get serverConnectionError => '无法连接到服务器。';
+  String get serverConnectionError => '连不上服务器。';
 
   @override
   String get noAccountPrompt => '还没有账号？';
@@ -415,16 +701,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get registerButton => '注册';
 
   @override
-  String get registerMissingFields => '请填写所有栏位。';
+  String get registerMissingFields => '还有栏位没填。';
 
   @override
-  String get invalidEmailFormat => 'Email 格式不正确。';
+  String get invalidEmailFormat => '请检查邮箱格式。';
 
   @override
   String get registerSuccessLogin => '注册成功，请登录。';
 
   @override
-  String get registerEmailAlreadyRegistered => '注册失败：此 Email 已被注册。';
+  String get registerEmailAlreadyRegistered => '这个邮箱已经注册过了。';
 
   @override
   String get registerFailedPrefix => '注册失败';
@@ -448,10 +734,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ageHint => '请输入年龄';
 
   @override
-  String get ageRequired => '年龄为必填。';
+  String get ageRequired => '请填年龄。';
 
   @override
-  String get invalidAge => '请输入有效的年龄。';
+  String get invalidAge => '请检查年龄有没有填对。';
 
   @override
   String get heightLabel => '身高 (cm)';
@@ -460,10 +746,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get heightHint => '请输入身高';
 
   @override
-  String get heightRequired => '身高为必填。';
+  String get heightRequired => '请填身高。';
 
   @override
-  String get invalidHeight => '请输入有效的身高。';
+  String get invalidHeight => '请检查身高有没有填对。';
 
   @override
   String get weightLabel => '体重 (kg)';
@@ -472,10 +758,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get weightHint => '请输入体重';
 
   @override
-  String get weightRequired => '体重为必填。';
+  String get weightRequired => '请填体重。';
 
   @override
-  String get invalidWeight => '请输入有效的体重。';
+  String get invalidWeight => '请检查体重有没有填对。';
 
   @override
   String get bmiHint => 'BMI 会自动计算。';
@@ -496,41 +782,46 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLoadFailed => '载入资料失败';
 
   @override
-  String get settingsLoadError => '载入资料时发生错误';
+  String get settingsLoadError => '暂时读不到资料';
 
   @override
-  String get settingsServerUnavailable => '服务器目前无法使用，请稍后再试或联系管理员。';
+  String get settingsServerUnavailable => '暂时连不上服务，请晚点再试，或联系研究团队。';
 
   @override
-  String get settingsRequestTimeout => '服务器回应逾时，请确认网络后再试一次。';
+  String get settingsRequestTimeout => '等了太久还没收到回应。请检查网络再试一次。';
 
   @override
-  String get completeRequiredFieldsAndGender => '请填写所有必填栏位并选择性别。';
+  String get completeRequiredFieldsAndGender => '请填完必填栏位，也要选性别。';
 
   @override
   String get welcomeTitle => '欢迎使用 WakeMate';
 
   @override
-  String get welcomeBody =>
-      'WakeMate 协助您记录每日咖啡因摄取、睡眠与清醒状态，并透过个人化分析，帮助您了解咖啡因可能对日常作息与精神状态造成的影响。';
+  String get welcomeBody => '记下你喝的咖啡因饮料、睡眠和清醒状态，看看咖啡因可能怎麽影响你的作息和精神。';
 
   @override
-  String get welcomeFirstSteps => '第一次使用时，请先完成基本资料设定，之后即可开始记录每天的咖啡因摄取与清醒度测试。';
+  String get welcomeFirstSteps => '先填基本资料，就能开始记咖啡因饮料、做清醒度测试。';
 
   @override
   String get baselineQuestionnaireTitle => '初始研究问卷';
 
   @override
-  String get baselineQuestionnaireBody =>
-      '这份问卷只需要在研究开始时填写一次。如果您已经填过或目前不方便填写，可以先略过并进入 WakeMate。';
+  String get baselineQuestionnaireBody => '研究开始时填一次就好。填过了或现在不方便，可以先略过。';
 
   @override
-  String get questionnaireReturnInstruction =>
-      '完成问卷后，请自行关闭浏览器视窗，切换回 WakeMate App。';
+  String get questionnaireReturnInstruction => '填完先送出，再点「返回」。';
 
   @override
-  String get baselineQuestionnaireNotConfigured =>
-      '初始问卷链接尚未设定。您可以先略过并进入 App，或稍后再更新链接。';
+  String get leaveQuestionnaire => '离开问卷？';
+
+  @override
+  String get unsentQuestionnaire => '还没送出就离开，刚填的答案可能会不见。';
+
+  @override
+  String get formExternalBlocked => '这里只能开这份问卷。';
+
+  @override
+  String get baselineQuestionnaireNotConfigured => '初始问卷连结还没设好，你可以先略过。';
 
   @override
   String get skipEnterApp => '略过并进入 App';
@@ -561,14 +852,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get alertnessIntroBody =>
-      '接下来将进行6次的清醒度测试。\n\n测试过程中，画面会随机出现颜色变化。当您看到提示时，请「尽可能快速按下按钮」。\n\n系统将记录您的反应时间，用来评估目前的清醒状态。\n\n准备好后，请按下「开始测试」。';
+      '测试共 6 次。画面会随机变色，看到提示就尽快按按钮。\n\nApp 会记下你的反应时间，帮助了解你现在有多清醒。准备好就点「开始测试」。';
 
   @override
   String get pvtbAlertnessIntroTitle => '三分钟清醒度测试（PVT-B）';
 
   @override
   String get pvtbAlertnessIntroBody =>
-      '接下来将进行三分钟清醒度测试。\n\n测试过程中，刺激会以 1 到 4 秒的随机间隔出现。当画面出现提示时，请尽可能快速按下按钮。\n\n系统会记录平均反应时间、超过 500 毫秒的反应次数，以及太早按下的次数，供后续与短版测试和文献结果比较。\n\n准备好后，请按下「开始测试」。';
+      '测试约 3 分钟。提示会随机出现，每次间隔 1 到 4 秒。看到提示就尽快按按钮。\n\nApp 会记下平均反应时间、超过 500 毫秒和太早按的次数，方便研究团队和短版测试及过去的研究比较。\n\n准备好就点「开始测试」。';
 
   @override
   String get alertnessTapToStart => '点击开始';
@@ -577,13 +868,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get alertnessWait => '请稍候...';
 
   @override
-  String get alertnessTapNow => '现在点击！';
+  String get alertnessTapNow => '现在点！';
 
   @override
-  String get alertnessTooEarly => '太快了，请再试一次。';
+  String get alertnessTooEarly => '按早了，再试一次。';
 
   @override
-  String get alertnessNoResponse => '未在时间内反应。';
+  String get alertnessNoResponse => '时间到了，这次没按到。';
 
   @override
   String get alertnessTrialPrefix => '第';
@@ -616,7 +907,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get alertnessAverageReactionTime => '平均反应时间';
 
   @override
-  String get alertnessChooseKss => '请选择您目前的清醒程度 (KSS)：';
+  String get alertnessChooseKss => '你现在有多清醒？（KSS）';
 
   @override
   String get alertnessChooseKssHint => '请选择 KSS 分数';
@@ -628,7 +919,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get alertnessDoneClose => '完成并关闭';
 
   @override
-  String get alertnessDataSent => '资料已成功送出。';
+  String get alertnessDataSent => '资料已送出。';
 
   @override
   String get alertnessSubmitFailedStatus => '送出失败，状态码：';
@@ -681,10 +972,257 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   AppLocalizationsZhTw() : super('zh_TW');
 
   @override
+  String get stickCatalog => '條裝咖啡';
+
+  @override
+  String get cupCatalog => '現調咖啡因飲料';
+
+  @override
+  String get stickSearch => '找品牌或口味';
+
+  @override
+  String get stickNoMatch => '沒找到這款條裝咖啡。';
+
+  @override
+  String get stickBasis => '每款都是同一個建議量的換算，不是加起來喝。請對照手上的包裝。';
+
+  @override
+  String get stickActual => '你實際喝了幾條？';
+
+  @override
+  String get stickActualHint => '例如 0.5、1 或 1.25 條';
+
+  @override
+  String get stickAmountError => '請填實際喝的條數，可填到小數點後兩位。';
+
+  @override
+  String stickSpecs(String grams, String count, String mg) {
+    return '$grams g × $count 條裝 · 每條約 $mg mg';
+  }
+
+  @override
+  String stickEquivalent(String amount) {
+    return '約 $amount 條';
+  }
+
+  @override
+  String studyStickSpecs(String grams, String mg, String year) {
+    return '$grams g · 每包約 $mg mg（$year 年研究）';
+  }
+
+  @override
+  String studyStickEquivalent(String amount) {
+    return '約 $amount 包 · 僅供參考';
+  }
+
+  @override
+  String stickCount(String amount) {
+    return '$amount 條';
+  }
+
+  @override
+  String get stickSavedPrecision => '紀錄的咖啡因量會四捨五入到整數 mg。';
+
+  @override
+  String get studyFirstTestSaved => '第一次測完了，結果已存好！';
+
+  @override
+  String get studyPvtWhen => '可在起床後 30 到 60 分鐘測，一天最多三次。研究團隊另有安排時，照安排做就好。';
+
+  @override
+  String get studyPvtWhy => '測試會記下你反應有多快，幫助了解你的清醒狀態，作為給你建議的參考。';
+
+  @override
+  String get studyPrivacy => '隱私說明 Q&A';
+
+  @override
+  String get studyWhoQ => '誰能看我的紀錄？';
+
+  @override
+  String get studyWhoA => '誰能看資料，以研究同意書為準。不清楚的地方，可以先問研究團隊再填。';
+
+  @override
+  String get studyWhyQ => '為什麼要記錄？';
+
+  @override
+  String get studyWhyA => 'App 用你的睡眠、清醒目標和咖啡因紀錄給建議。研究問卷另外了解你的照護工作、身體感受和睡眠。';
+
+  @override
+  String get studyWhatQ => '會記哪些資料？';
+
+  @override
+  String get studyWhatA =>
+      '會記下你的基本資料、睡眠、喝過的咖啡因飲料、清醒目標和送出的測試結果。問卷還會問夜間照護、身體和心情。';
+
+  @override
+  String get studyMediaQ => '需要提供位置、照片或錄音嗎？';
+
+  @override
+  String get studyMediaA => '平常記錄不用提供位置、照片、錄音或聊天內容。回報問題要附截圖時，記得遮住個資。';
+
+  @override
+  String get studyStopQ => '可以先不填或停止嗎？';
+
+  @override
+  String get studyStopA => '不填問卷也能用 App。想退出研究，或想知道交出去的資料怎麼處理，可以問研究團隊。';
+
+  @override
+  String get studyContactQ => '有問題怎麼聯絡？';
+
+  @override
+  String get studyContactA => '你可以點首頁的「問題回報」，或寫信到下方信箱。不要附密碼或能認出病人身分的資料。';
+
+  @override
+  String get studyOK => '我了解了';
+
+  @override
+  String get studyTour => '首頁導覽';
+
+  @override
+  String get studyTourCalendar => '點日期，看那天的睡眠和咖啡因飲料紀錄。';
+
+  @override
+  String get studyTourAdd => '用「新增紀錄」記下睡眠、喝過的咖啡因飲料，或設定想保持清醒的時段。';
+
+  @override
+  String get studyTourDose => '看這天的建議：什麼時候喝、喝多少。';
+
+  @override
+  String get studyTourMenu => '打開左上角選單，就能找到三分鐘清醒度測驗。';
+
+  @override
+  String get studyNext => '下一步';
+
+  @override
+  String get studyDone => '完成';
+
+  @override
+  String get studySleepMissing => '昨晚的睡眠還沒記';
+
+  @override
+  String get studySleepNow => '現在填';
+
+  @override
+  String get studySleepLater => '下次再提醒';
+
+  @override
+  String get studySleepPrompt => '現在花約 30 秒，記下上床和起床時間。';
+
+  @override
+  String get studySleepHint =>
+      '昨晚幾點上床、幾點起床？填大概時間就好，約 30 秒。跨日要填實際日期：11/19 上床、11/20 起床，就算在 11/20。半夜醒來或白天小睡（含打盹），可記在每日問卷。';
+
+  @override
+  String get studyWakeHint => '你幾點需要保持清醒？例如下午陪人去復健。今天或之後的時段都能先設好。';
+
+  @override
+  String get studyDrinkHint =>
+      '咖啡、茶、奶茶和能量飲料都可以記，也能補記。含量不清楚？選相近的咖啡因飲料和份量，再勾「份量不確定」。';
+
+  @override
+  String get studyManual => '自訂咖啡因飲料時，看包裝上的咖啡因含量。找不到 mg？選相近的類型估算，不用猜。';
+
+  @override
+  String get studyMgTitle => 'mg 是什麼？';
+
+  @override
+  String get studyMgBody =>
+      'mg（毫克）指咖啡因的量，不是杯子大小。品牌和杯型都會影響含量。點「查看咖啡因飲料」看相當於幾杯或幾包。';
+
+  @override
+  String get studyDoseNote => '建議僅供參考，不是診斷。快睡了可以不喝；喝了再記實際份量。';
+
+  @override
+  String get studyBeforeForm => '初始問卷約 5 分鐘，答案沒有對錯。現在不填也能用 App。';
+
+  @override
+  String get studySections => '各段會問什麼？';
+
+  @override
+  String get studySectionsBody =>
+      '工作：你的班別、晚上怎麼照護。\n睡眠：回想題目裡那段時間睡得怎麼樣。\n身體：有哪裡不舒服？\n心情：最近感覺怎麼樣？';
+
+  @override
+  String get studyFormReturn => '離開問卷不會自動送出答案。';
+
+  @override
+  String get studyCare =>
+      '昨晚有起來照護嗎？大約幾次？對方有比平常迷糊或難叫醒嗎？照你看到的填就好，這不是診斷。擔心的話，請聯絡家屬或醫療人員。';
+
+  @override
+  String get studyPvt =>
+      '找個不會被打擾的地方坐好，拿穩手機。看到提示再點，不要先按住。頭暈或不舒服就停下來。不用每次開 App 都測，照研究團隊的安排就好。';
+
+  @override
+  String get studyPvtResult => '毫秒數越小，這次反應越快。和自己以前的結果比就好。這不是診斷。';
+
+  @override
+  String get studyStreak => '你已經連續記了七天，謝謝你！';
+
+  @override
+  String get studyIssue => '問題是哪天、幾點發生的？附截圖前，記得遮住個資。';
+
+  @override
+  String get studyFutureSleep => '起床後才能記睡眠。請看看起床日期和時間有沒有填錯。';
+
+  @override
+  String get calendarWeek => '週';
+
+  @override
+  String get calendarMonth => '月';
+
+  @override
+  String get checklistComplete => '已全部完成';
+
+  @override
+  String stickUnitMg(Object mg) {
+    return '每包約 $mg mg';
+  }
+
+  @override
+  String stickSingleMg(Object mg) {
+    return '每條約 $mg mg';
+  }
+
+  @override
+  String get guideWelcomeTitle => '想提神，又怕睡不好？';
+
+  @override
+  String get guideWelcomeBody =>
+      'WakeMate 會根據你的睡眠和咖啡因飲料紀錄，建議什麼時候喝、喝多少。這些建議僅供參考。';
+
+  @override
+  String get guideDrinksTitle => '不只咖啡，茶也可以記';
+
+  @override
+  String get guideDrinksBody => '咖啡、茶、奶茶和能量飲料都可以記。選擇咖啡因飲料和份量，再記下喝的時間。';
+
+  @override
+  String get guidePrivacyTitle => '為什麼要記這些？';
+
+  @override
+  String get guidePrivacyBody => '睡眠和咖啡因紀錄用來提供建議。研究問卷則幫助團隊了解照顧工作和睡眠的關係。';
+
+  @override
+  String get guideStartTitle => '從昨晚的睡眠開始';
+
+  @override
+  String get guideStartBody => '先確認基本資料，再記昨晚的睡眠，最後設好今天想保持清醒的時段。';
+
+  @override
+  String get guideSkip => '略過';
+
+  @override
+  String get guideNext => '下一張';
+
+  @override
+  String get guideFinish => '開始使用 WakeMate';
+
+  @override
   String get languageSettingsTitle => '語言設定';
 
   @override
-  String get selectYourLanguage => '選擇您的偏好語言';
+  String get selectYourLanguage => '選擇你要用的語言';
 
   @override
   String get caffeineIntake => '咖啡因攝取';
@@ -726,6 +1264,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get recommendationHistory => '推薦紀錄';
 
   @override
+  String get recommendationHistoryNotice => '僅供參考';
+
+  @override
   String get dailyQuestionnaire => '每日問卷';
 
   @override
@@ -739,6 +1280,36 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get pvtbAlertnessTest => '三分鐘清醒度測試';
+
+  @override
+  String get pvtGuideContinue => '繼續';
+
+  @override
+  String get pvtGuideDetails => '測試內容與建議時間';
+
+  @override
+  String get pvtGuideTap => '看到綠色，馬上按下！';
+
+  @override
+  String get pvtGuideWait => '按鈕會在 1 到 4 秒後隨機變綠。變綠就立刻點一下，不要提前按，也不要長按。';
+
+  @override
+  String get pvtGuideReady => '準備好了嗎？';
+
+  @override
+  String get pvtGuideSit => '找個不會被打擾的地方坐好。';
+
+  @override
+  String get pvtGuideFocus => '拿穩手機，專心看著按鈕。';
+
+  @override
+  String get pvtGuideStop => '頭暈或不舒服時，請停止測試。';
+
+  @override
+  String get pvtGuideReview => '重新查看說明';
+
+  @override
+  String get pvtGuideInterrupted => '測試中斷了，這次不會儲存。請重新開始測試。';
 
   @override
   String get logout => '登出';
@@ -762,7 +1333,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get dailyQuestionnaireReminder => '每日問卷提醒';
 
   @override
-  String get dailyQuestionnaireMessage => '請依照今天的狀況填寫每日問卷。已填過或想晚點填，可以先略過。';
+  String get dailyQuestionnaireMessage => '記一下今天的狀況吧。已經填過或想晚點填，可以先略過。';
 
   @override
   String get remindLater => '稍後提醒';
@@ -771,10 +1342,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get skipToday => '今天先略過';
 
   @override
-  String get questionnaireLoading => '每日問卷連結載入中，請稍後再試';
+  String get questionnaireLoading => '問卷正在載入，等一下再試。';
 
   @override
-  String get questionnaireNotConfigured => '尚未設定問卷連結';
+  String get questionnaireNotConfigured => '問卷連結還沒設好';
 
   @override
   String get openFailed => '無法開啟連結';
@@ -783,7 +1354,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get allInputHistory => '全部輸入歷史';
 
   @override
-  String get allInputHistorySubtitle => '目前顯示所有有效紀錄，可在這裡編輯或刪除舊資料。';
+  String get allInputHistorySubtitle => '這裡列出所有有效紀錄。你可以修改或刪除舊紀錄。';
 
   @override
   String get historyLoading => '正在讀取輸入歷史...';
@@ -792,13 +1363,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get noInputRecords => '目前沒有輸入紀錄';
 
   @override
-  String get noSleepRecords => '尚無睡眠紀錄';
+  String get noSleepRecords => '還沒有睡眠紀錄';
 
   @override
-  String get noWakeRecords => '尚無目標清醒時段';
+  String get noWakeRecords => '還沒設定清醒時段';
 
   @override
-  String get noCaffeineRecords => '尚無咖啡因紀錄';
+  String get noCaffeineRecords => '還沒有咖啡因紀錄';
 
   @override
   String get startTime => '開始時間';
@@ -807,16 +1378,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get endTime => '結束時間';
 
   @override
-  String get drinkingTime => '飲用時間';
+  String get drinkingTime => '喝的時間';
 
   @override
-  String get drinkName => '飲品名稱';
+  String get drinkName => '咖啡因飲料名稱';
 
   @override
   String get caffeineAmountMg => '咖啡因含量 mg';
 
   @override
-  String get duration => '總時長';
+  String get duration => '總時間';
 
   @override
   String get hours => '小時';
@@ -840,19 +1411,19 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get confirmDelete => '確認刪除';
 
   @override
-  String get deleteConfirmMessage => '確定要刪除這筆資料嗎？刪除後後端會重新計算。';
+  String get deleteConfirmMessage => '要刪除這筆紀錄嗎？刪除後會重新計算。';
 
   @override
   String get chooseDateTime => '選擇日期時間';
 
   @override
-  String get dateTimeHelper => '可手動輸入，例如 2026-06-23 19:30';
+  String get dateTimeHelper => '也可以直接輸入，例如 2026-06-23 19:30';
 
   @override
-  String get invalidDateTimeFormat => '請使用 yyyy-MM-dd HH:mm 格式';
+  String get invalidDateTimeFormat => '請照這個格式填：2026-06-23 19:30';
 
   @override
-  String get endAfterStart => '結束時間必須晚於開始時間';
+  String get endAfterStart => '結束時間要比開始時間晚';
 
   @override
   String get updated => '資料已更新';
@@ -861,10 +1432,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get deleted => '資料已刪除';
 
   @override
-  String get updateFailed => '更新失敗';
+  String get updateFailed => '還沒確認是否存好，請稍後再試。';
 
   @override
-  String get deleteFailed => '刪除失敗';
+  String get deleteFailed => '還沒確認是否刪除，請稍後再試。';
+
+  @override
+  String get drinkNameRequired => '請填咖啡因飲料名稱。';
 
   @override
   String get networkError => '網路錯誤';
@@ -873,7 +1447,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get wakePageTitle => '設定目標清醒時段';
 
   @override
-  String get wakeInstruction => '請輸入希望保持清醒或專注的時段。若要測試推薦，可輸入未來時段。';
+  String get wakeInstruction => '填入你想保持清醒或專心的時段，也可以先填之後的時段。';
 
   @override
   String get wakeSlot => '清醒時段';
@@ -888,19 +1462,19 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get wakeSaveSuccess => '目標清醒時段已儲存';
 
   @override
-  String get wakeSavePartial => '部分目標清醒時段未成功儲存';
+  String get wakeSavePartial => '有些清醒時段沒存好';
 
   @override
-  String get wakeSaveFailed => '目標清醒時段儲存失敗';
+  String get wakeSaveFailed => '清醒時段沒存好';
 
   @override
-  String get deleteOldRecordsWarning => '舊資料清除失敗，但新資料仍已嘗試送出。如有重複，請到輸入歷史刪除。';
+  String get deleteOldRecordsWarning => '舊紀錄沒刪掉，新紀錄已嘗試送出。請到「輸入歷史」看看，有重複再刪。';
 
   @override
   String get sleepPageTitle => '新增實際睡眠週期';
 
   @override
-  String get sleepInstruction => '請輸入實際入睡時間與最後起床時間。';
+  String get sleepInstruction => '填入你幾點睡著、最後幾點起床。';
 
   @override
   String get sleepStart => '入睡時間';
@@ -912,7 +1486,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get saveSleep => '儲存睡眠週期';
 
   @override
-  String get sleepTooLong => '睡眠週期不可超過 48 小時';
+  String get sleepTooLong => '一次最多記 48 小時的睡眠';
 
   @override
   String get sleepSaveSuccess => '睡眠週期已儲存';
@@ -927,7 +1501,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get calculatingRecommendation => '正在計算咖啡因推薦...';
 
   @override
-  String get recommendationNote => '如果 Render 服務正在喚醒，可能需要等一下。';
+  String get recommendationNote => '服務剛啟動時可能會慢一點。';
 
   @override
   String get recommendationFetched => '推薦結果已更新';
@@ -940,7 +1514,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get noRecommendationBody =>
-      '請確認已儲存未來的目標清醒時段與實際睡眠週期。如果模型判斷清醒度已足夠，也可能不產生咖啡因推薦。';
+      '先看看有沒有存好實際睡眠和接下來的清醒時段。如果算出來你已經夠清醒，也可能沒有推薦。';
 
   @override
   String get retry => '重試';
@@ -982,7 +1556,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get estimateCaffeine => '估算咖啡因';
 
   @override
-  String get chooseDrinkType => '選擇飲品類型';
+  String get chooseDrinkType => '選咖啡因飲料類型';
 
   @override
   String get chooseAmount => '選擇份量';
@@ -1003,10 +1577,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get uncertainAmount => '份量不確定';
 
   @override
-  String get uncertainAmountHelp => '若容量或濃淡只是約略估算，請開啟此選項。';
+  String get uncertainAmountHelp => '容量或濃淡是估的？勾選這項就好。';
 
   @override
-  String get otherDrink => '其他飲品';
+  String get otherDrink => '其他咖啡因飲料';
 
   @override
   String get manualInput => '手動輸入';
@@ -1018,16 +1592,19 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get caffeineSaveSuccess => '咖啡因紀錄已儲存';
 
   @override
-  String get caffeineSaveFailed => '咖啡因紀錄儲存失敗';
+  String get caffeineSaveFailed => '咖啡因紀錄沒存好，請稍後再試。';
 
   @override
-  String get enterDrinkingTime => '請輸入飲用時間';
+  String get studyFutureIntake => '喝了咖啡因飲料才能記錄，請確認飲用時間。';
+
+  @override
+  String get enterDrinkingTime => '請填你喝的時間';
 
   @override
   String get enterPositiveCaffeine => '請輸入大於 0 的咖啡因含量';
 
   @override
-  String get caffeineIntro => '可選擇台大醫院附近商品，或手動估算咖啡因。若有對應翻譯，商品細節會依照目前 App 語言顯示。';
+  String get caffeineIntro => '可以選台大醫院附近的商品，或自己估算咖啡因含量。';
 
   @override
   String get loginWelcome => '歡迎回來';
@@ -1036,7 +1613,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get loginTitle => '登入';
 
   @override
-  String get loginSubtitle => '請輸入 Email 和密碼';
+  String get loginSubtitle => '用信箱和密碼登入';
 
   @override
   String get passwordLabel => '密碼';
@@ -1045,28 +1622,28 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get loginButton => '登入';
 
   @override
-  String get loginMissingCredentials => '請輸入 Email 和密碼。';
+  String get loginMissingCredentials => '請填信箱和密碼。';
 
   @override
   String get loginSuccessPrefix => '登入成功';
 
   @override
-  String get loginMissingUserId => '登入成功，但未收到使用者 ID。';
+  String get loginMissingUserId => '登入後沒收到帳號資料，請再試一次。';
 
   @override
-  String get loginInvalidCredentials => '登入失敗：Email 或密碼錯誤。';
+  String get loginInvalidCredentials => '信箱或密碼不對。';
 
   @override
   String get loginFailedPrefix => '登入失敗';
 
   @override
-  String get serverUnknownError => '未知的伺服器錯誤。';
+  String get serverUnknownError => '伺服器出了點問題，請稍後再試。';
 
   @override
-  String get serverInvalidResponse => '伺服器回傳無效的回應。';
+  String get serverInvalidResponse => '讀不到伺服器傳回的資料，請再試一次。';
 
   @override
-  String get serverConnectionError => '無法連線到伺服器。';
+  String get serverConnectionError => '連不上伺服器。';
 
   @override
   String get noAccountPrompt => '還沒有帳號？';
@@ -1087,16 +1664,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get registerButton => '註冊';
 
   @override
-  String get registerMissingFields => '請填寫所有欄位。';
+  String get registerMissingFields => '還有欄位沒填。';
 
   @override
-  String get invalidEmailFormat => 'Email 格式不正確。';
+  String get invalidEmailFormat => '請檢查信箱格式。';
 
   @override
   String get registerSuccessLogin => '註冊成功，請登入。';
 
   @override
-  String get registerEmailAlreadyRegistered => '註冊失敗：此 Email 已被註冊。';
+  String get registerEmailAlreadyRegistered => '這個信箱已經註冊過了。';
 
   @override
   String get registerFailedPrefix => '註冊失敗';
@@ -1120,10 +1697,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get ageHint => '請輸入年齡';
 
   @override
-  String get ageRequired => '年齡為必填。';
+  String get ageRequired => '請填年齡。';
 
   @override
-  String get invalidAge => '請輸入有效的年齡。';
+  String get invalidAge => '請檢查年齡有沒有填對。';
 
   @override
   String get heightLabel => '身高 (cm)';
@@ -1132,10 +1709,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get heightHint => '請輸入身高';
 
   @override
-  String get heightRequired => '身高為必填。';
+  String get heightRequired => '請填身高。';
 
   @override
-  String get invalidHeight => '請輸入有效的身高。';
+  String get invalidHeight => '請檢查身高有沒有填對。';
 
   @override
   String get weightLabel => '體重 (kg)';
@@ -1144,10 +1721,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get weightHint => '請輸入體重';
 
   @override
-  String get weightRequired => '體重為必填。';
+  String get weightRequired => '請填體重。';
 
   @override
-  String get invalidWeight => '請輸入有效的體重。';
+  String get invalidWeight => '請檢查體重有沒有填對。';
 
   @override
   String get bmiHint => 'BMI 會自動計算。';
@@ -1168,41 +1745,46 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get settingsLoadFailed => '載入資料失敗';
 
   @override
-  String get settingsLoadError => '載入資料時發生錯誤';
+  String get settingsLoadError => '暫時讀不到資料';
 
   @override
-  String get settingsServerUnavailable => '伺服器目前無法使用，請稍後再試或聯絡管理者。';
+  String get settingsServerUnavailable => '暫時連不上服務，請晚點再試，或聯絡研究團隊。';
 
   @override
-  String get settingsRequestTimeout => '伺服器回應逾時，請確認網路後再試一次。';
+  String get settingsRequestTimeout => '等了太久還沒收到回應。請檢查網路再試一次。';
 
   @override
-  String get completeRequiredFieldsAndGender => '請填寫所有必填欄位並選擇性別。';
+  String get completeRequiredFieldsAndGender => '請填完必填欄位，也要選性別。';
 
   @override
   String get welcomeTitle => '歡迎使用 WakeMate';
 
   @override
-  String get welcomeBody =>
-      'WakeMate 協助您記錄每日咖啡因攝取、睡眠與清醒狀態，並透過個人化分析，幫助您了解咖啡因可能對日常作息與精神狀態造成的影響。';
+  String get welcomeBody => '記下你喝的咖啡因飲料、睡眠和清醒狀態，看看咖啡因可能怎麼影響你的作息和精神。';
 
   @override
-  String get welcomeFirstSteps => '第一次使用時，請先完成基本資料設定，之後即可開始記錄每天的咖啡因攝取與清醒度測試。';
+  String get welcomeFirstSteps => '先填基本資料，就能開始記咖啡因飲料、做清醒度測試。';
 
   @override
   String get baselineQuestionnaireTitle => '初始研究問卷';
 
   @override
-  String get baselineQuestionnaireBody =>
-      '這份問卷只需要在研究開始時填寫一次。如果您已經填過或目前不方便填寫，可以先略過並進入 WakeMate。';
+  String get baselineQuestionnaireBody => '研究開始時填一次就好。填過了或現在不方便，可以先略過。';
 
   @override
-  String get questionnaireReturnInstruction =>
-      '完成問卷後，請自行關閉瀏覽器視窗，切換回 WakeMate App。';
+  String get questionnaireReturnInstruction => '填完先送出，再點「返回」。';
 
   @override
-  String get baselineQuestionnaireNotConfigured =>
-      '初始問卷連結尚未設定。您可以先略過並進入 App，或稍後再更新連結。';
+  String get leaveQuestionnaire => '離開問卷？';
+
+  @override
+  String get unsentQuestionnaire => '還沒送出就離開，剛填的答案可能會不見。';
+
+  @override
+  String get formExternalBlocked => '這裡只能開這份問卷。';
+
+  @override
+  String get baselineQuestionnaireNotConfigured => '初始問卷連結還沒設好，你可以先略過。';
 
   @override
   String get skipEnterApp => '略過並進入 App';
@@ -1233,14 +1815,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get alertnessIntroBody =>
-      '接下來將進行6次的清醒度測試。\n\n測試過程中，畫面會隨機出現顏色變化。當您看到提示時，請「盡可能快速按下按鈕」。\n\n系統將記錄您的反應時間，用來評估目前的清醒狀態。\n\n準備好後，請按下「開始測試」。';
+      '測試共 6 次。畫面會隨機變色，看到提示就盡快按按鈕。\n\nApp 會記下你的反應時間，幫助了解你現在有多清醒。準備好就點「開始測試」。';
 
   @override
   String get pvtbAlertnessIntroTitle => '三分鐘清醒度測試（PVT-B）';
 
   @override
   String get pvtbAlertnessIntroBody =>
-      '接下來將進行三分鐘清醒度測試。\n\n測試過程中，刺激會以 1 到 4 秒的隨機間隔出現。當畫面出現提示時，請盡可能快速按下按鈕。\n\n系統會記錄平均反應時間、超過 500 毫秒的反應次數，以及太早按下的次數，供後續與短版測試和文獻結果比較。\n\n準備好後，請按下「開始測試」。';
+      '測試約 3 分鐘。提示會隨機出現，每次間隔 1 到 4 秒。看到提示就盡快按按鈕。\n\nApp 會記下平均反應時間、超過 500 毫秒和太早按的次數，方便研究團隊和短版測試及過去的研究比較。\n\n準備好就點「開始測試」。';
 
   @override
   String get alertnessTapToStart => '點擊開始';
@@ -1249,13 +1831,13 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get alertnessWait => '請稍候...';
 
   @override
-  String get alertnessTapNow => '現在點擊！';
+  String get alertnessTapNow => '現在點！';
 
   @override
-  String get alertnessTooEarly => '太快了，請再試一次。';
+  String get alertnessTooEarly => '按早了，再試一次。';
 
   @override
-  String get alertnessNoResponse => '未在時間內反應。';
+  String get alertnessNoResponse => '時間到了，這次沒按到。';
 
   @override
   String get alertnessTrialPrefix => '第';
@@ -1288,7 +1870,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get alertnessAverageReactionTime => '平均反應時間';
 
   @override
-  String get alertnessChooseKss => '請選擇您目前的清醒程度 (KSS)：';
+  String get alertnessChooseKss => '你現在有多清醒？（KSS）';
 
   @override
   String get alertnessChooseKssHint => '請選擇 KSS 分數';
@@ -1300,7 +1882,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get alertnessDoneClose => '完成並關閉';
 
   @override
-  String get alertnessDataSent => '資料已成功送出。';
+  String get alertnessDataSent => '資料已送出。';
 
   @override
   String get alertnessSubmitFailedStatus => '送出失敗，狀態碼：';

@@ -6,6 +6,8 @@ import 'package:my_app/providers/locale_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:my_app/services/auth_service.dart';
 import 'package:my_app/utils/auth_text.dart';
+import 'package:my_app/config/app_release.dart';
+import 'screens/first_login_guide.dart';
 import 'screens/change_password_page.dart';
 
 import 'screens/LoginPage.dart';
@@ -75,9 +77,14 @@ class MyApp extends StatelessWidget {
                     child: child ?? const SizedBox.shrink(),
                   );
                 },
-                home: const QuestionnaireGate(
-                  child: NotificationPermissionGate(child: AuthWrapper()),
-                ),
+                home:
+                    AppRelease.protocol == 'pvtb'
+                        ? const NotificationPermissionGate(child: AuthWrapper())
+                        : const QuestionnaireGate(
+                          child: NotificationPermissionGate(
+                            child: AuthWrapper(),
+                          ),
+                        ),
               );
             },
           ),
@@ -152,7 +159,17 @@ class _AuthWrapperState extends State<AuthWrapper> {
           final savedName = auth.userName.trim();
           final userName = savedName.isNotEmpty ? savedName : l10n.userFallback;
           final userEmail = auth.email;
-          return HomePage(userId: userId, userName: userName, email: userEmail);
+          final home = HomePage(
+            userId: userId,
+            userName: userName,
+            email: userEmail,
+          );
+          if (AppRelease.protocol != 'pvtb') return home;
+          return FirstLoginGuideGate(
+            key: ValueKey(userId),
+            userId: userId,
+            child: QuestionnaireGate(child: home),
+          );
         }
 
         return const LoginPage();

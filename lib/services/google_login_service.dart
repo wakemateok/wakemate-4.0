@@ -77,7 +77,7 @@ class GoogleLoginService {
        _picker = picker ?? NativeGoogleIdentityPicker(),
        supported =
            supported ??
-           (!kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+           (kIsWeb || defaultTargetPlatform == TargetPlatform.android);
 
   static final instance = GoogleLoginService();
   final AuthService _auth;
@@ -98,14 +98,22 @@ class GoogleLoginService {
     return GoogleLoginConfiguration.parse(jsonDecode(response.body));
   }
 
-  Future<bool> signIn(GoogleLoginConfiguration config) =>
-      _select(config, (token) => _auth.loginWithGoogleToken(token));
+  Future<bool> signIn(GoogleLoginConfiguration config, {String? webIdToken}) =>
+      _select(config, webIdToken, _auth.loginWithGoogleToken);
 
-  Future<bool> link(GoogleLoginConfiguration config, String password) =>
-      _select(config, (token) => _auth.linkGoogleToken(token, password));
+  Future<bool> link(
+    GoogleLoginConfiguration config,
+    String password, {
+    String? webIdToken,
+  }) => _select(
+    config,
+    webIdToken,
+    (token) => _auth.linkGoogleToken(token, password),
+  );
 
   Future<bool> _select(
     GoogleLoginConfiguration config,
+    String? webIdToken,
     Future<void> Function(String) accept,
   ) async {
     if (!supported) throw const AuthException('google_platform_unavailable');
@@ -113,8 +121,16 @@ class GoogleLoginService {
     if (_busy) throw const AuthException('auth_flow_in_progress');
     _busy = true;
     try {
-      final token = await _picker.selectAccount(config.serverClientId!);
+      // The browser receives a credential from Google's button, never authenticate().
+      if (kIsWeb && webIdToken == null) {
+        throw const AuthException('invalid_google_token');
+      }
+      final token =
+          webIdToken ?? await _picker.selectAccount(config.serverClientId!);
       if (token == null) return false;
+      if (token.trim().isEmpty) {
+        throw const AuthException('invalid_google_token');
+      }
       await accept(token);
       return true;
     } finally {

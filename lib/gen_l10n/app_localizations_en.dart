@@ -9,6 +9,282 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get stickCatalog => 'Instant coffee sticks';
+
+  @override
+  String get cupCatalog => 'Café drinks';
+
+  @override
+  String get stickSearch => 'Search brand or flavor';
+
+  @override
+  String get stickNoMatch => 'No matching coffee sticks.';
+
+  @override
+  String get stickBasis =>
+      'Each row is an alternative for the same target, not an extra serving. Check your package label.';
+
+  @override
+  String get stickActual => 'Sachets you actually drank';
+
+  @override
+  String get stickActualHint => 'For example: 0.5, 1 or 1.25';
+
+  @override
+  String get stickAmountError =>
+      'Enter the amount you drank (up to 2 decimal places).';
+
+  @override
+  String stickSpecs(String grams, String count, String mg) {
+    return '$grams g × $count · ~$mg mg/sachet';
+  }
+
+  @override
+  String stickEquivalent(String amount) {
+    return '≈ $amount sachets';
+  }
+
+  @override
+  String studyStickSpecs(String grams, String mg, String year) {
+    return '$grams g · ~$mg mg/sachet ($year study)';
+  }
+
+  @override
+  String studyStickEquivalent(String amount) {
+    return '≈ $amount sachets · estimate only';
+  }
+
+  @override
+  String stickCount(String amount) {
+    return '$amount sachets';
+  }
+
+  @override
+  String get stickSavedPrecision =>
+      'The log stores caffeine to the nearest mg.';
+
+  @override
+  String get studyFirstTestSaved =>
+      'Your first alertness test is complete and saved. Thank you!';
+
+  @override
+  String get studyPvtWhen =>
+      'The study suggests testing 30 to 60 minutes after waking, up to three times a day. Follow any different schedule your study team gives you.';
+
+  @override
+  String get studyPvtWhy =>
+      'The test records your reaction time to help estimate alertness and inform personalized suggestions.';
+
+  @override
+  String get studyPrivacy => 'Privacy questions';
+
+  @override
+  String get studyWhoQ => 'Who can see my records?';
+
+  @override
+  String get studyWhoA =>
+      'Your study consent form explains who can access study data. You can ask the team before answering.';
+
+  @override
+  String get studyWhyQ => 'Why keep records?';
+
+  @override
+  String get studyWhyA =>
+      'Sleep, alertness goals and caffeine records inform the suggestions. The separate study questionnaires cover care work, symptoms and sleep.';
+
+  @override
+  String get studyWhatQ => 'What is recorded?';
+
+  @override
+  String get studyWhatA =>
+      'The app records the profile, sleep, drinks and alertness goals you enter and the test results you submit. Separate study forms ask about night care, physical symptoms and mood.';
+
+  @override
+  String get studyMediaQ =>
+      'Do I need to share my location, photos or recordings?';
+
+  @override
+  String get studyMediaA =>
+      'Daily logs do not require your location, photos, audio or chat history. Hide personal details in any screenshot you choose to share.';
+
+  @override
+  String get studyStopQ => 'Can I skip or stop?';
+
+  @override
+  String get studyStopA =>
+      'You can skip the questionnaires and still use the app. Contact the study team to withdraw from the study or ask about data already submitted.';
+
+  @override
+  String get studyContactQ => 'How do I contact the team?';
+
+  @override
+  String get studyContactA =>
+      'Use Feedback on the home screen or write to the address below. Do not include passwords or identifiable patient information.';
+
+  @override
+  String get studyOK => 'Got it';
+
+  @override
+  String get studyTour => 'Home tour';
+
+  @override
+  String get studyTourCalendar =>
+      'Tap a date to see that day’s sleep and caffeine records.';
+
+  @override
+  String get studyTourAdd =>
+      'Use Add record to log sleep or a drink, or set a time when you want to be alert.';
+
+  @override
+  String get studyTourDose =>
+      'Here you can see suggested caffeine amounts and times for the selected date.';
+
+  @override
+  String get studyTourMenu =>
+      'Open the top-left menu to find the three-minute alertness test.';
+
+  @override
+  String get studyNext => 'Next';
+
+  @override
+  String get studyDone => 'Done';
+
+  @override
+  String get studySleepMissing => 'Last night’s sleep is not recorded';
+
+  @override
+  String get studySleepNow => 'Log now';
+
+  @override
+  String get studySleepLater => 'Remind me next time';
+
+  @override
+  String get studySleepPrompt =>
+      'It takes about 30 seconds to enter when you went to bed and got up.';
+
+  @override
+  String get studySleepHint =>
+      'Take about 30 seconds to enter your approximate bedtime and wake time. If you went to bed Nov 19 and woke Nov 20, enter both dates; Home counts the sleep on Nov 20. Use the daily form for awakenings and naps, including short dozes.';
+
+  @override
+  String get studyWakeHint =>
+      'When do you want to be alert, for example to accompany someone to rehab? You can set a time for today or a future day.';
+
+  @override
+  String get studyDrinkHint =>
+      'Log coffee, tea, milk tea or energy drinks, even later in the day. If the amount is unknown, estimate by type and portion and mark it as uncertain.';
+
+  @override
+  String get studyManual =>
+      'For a custom drink, use the caffeine amount on the label. If no mg value is available, use a similar drink type for an estimate instead of guessing a number.';
+
+  @override
+  String get studyMgTitle => 'What does mg mean?';
+
+  @override
+  String get studyMgBody =>
+      'Milligrams (mg) measure caffeine, not drink volume. Amounts vary by brand and size. Open the drink options to see approximate portions.';
+
+  @override
+  String get studyDoseNote =>
+      'Suggestions are for reference, not a diagnosis or a record of intake. You may choose not to drink close to bedtime. Log the amount you actually drank.';
+
+  @override
+  String get studyBeforeForm =>
+      'Let’s get to know you. The initial questionnaire takes about five minutes. There are no right or wrong answers; skipping it does not block the app.';
+
+  @override
+  String get studySections => 'What do the sections cover?';
+
+  @override
+  String get studySectionsBody =>
+      'Profile and work: your shifts and night care.\nSleep: think about the period specified in the form.\nPhysical symptoms: what has been bothering you?\nMood: how have you been feeling? Answer based on your own experience.';
+
+  @override
+  String get studyFormReturn =>
+      'Opening or leaving the form does not submit your answers.';
+
+  @override
+  String get studyCare =>
+      'Night care: recall whether you got up to help, how often, and whether the person seemed more confused or harder to wake than usual. Record what you saw; this is not a diagnosis. If worried, contact family or a healthcare professional.';
+
+  @override
+  String get studyPvt =>
+      'Sit somewhere quiet and hold the phone steady. Tap only when the cue appears; do not hold the screen in advance. Stop if you feel dizzy or uncomfortable. Follow the study schedule; you need not test every time you open the app.';
+
+  @override
+  String get studyPvtResult =>
+      'Fewer milliseconds mean a faster response on this test. Compare with your own earlier results, not other people. This is not a diagnosis.';
+
+  @override
+  String get studyStreak =>
+      'You logged seven days in a row. Thank you for keeping a record!';
+
+  @override
+  String get studyIssue =>
+      'Include the date and time. Hide any personal information before attaching a screenshot.';
+
+  @override
+  String get studyFutureSleep =>
+      'Log actual sleep after waking. Check the wake-up date and time.';
+
+  @override
+  String get calendarWeek => 'Week';
+
+  @override
+  String get calendarMonth => 'Month';
+
+  @override
+  String get checklistComplete => 'All done';
+
+  @override
+  String stickUnitMg(Object mg) {
+    return '~$mg mg/sachet';
+  }
+
+  @override
+  String stickSingleMg(Object mg) {
+    return '~$mg mg/stick';
+  }
+
+  @override
+  String get guideWelcomeTitle => 'Want to stay alert and sleep well?';
+
+  @override
+  String get guideWelcomeBody =>
+      'WakeMate uses your sleep and drink records to suggest when and how much caffeine to have. The suggestions are for reference.';
+
+  @override
+  String get guideDrinksTitle => 'More than just coffee';
+
+  @override
+  String get guideDrinksBody =>
+      'Log coffee, tea, milk tea or energy drinks. Choose the drink and portion, then record when you had it.';
+
+  @override
+  String get guidePrivacyTitle => 'What are my records for?';
+
+  @override
+  String get guidePrivacyBody =>
+      'The app uses your sleep and caffeine records for suggestions. The research questionnaires help the team understand caregiving and sleep.';
+
+  @override
+  String get guideStartTitle => 'Start with last night';
+
+  @override
+  String get guideStartBody =>
+      'Check your profile on the home screen. Then log last night’s sleep and set the times you want to stay alert today.';
+
+  @override
+  String get guideSkip => 'Skip';
+
+  @override
+  String get guideNext => 'Next';
+
+  @override
+  String get guideFinish => 'Start using WakeMate';
+
+  @override
   String get languageSettingsTitle => 'Language Settings';
 
   @override
@@ -54,6 +330,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommendationHistory => 'History';
 
   @override
+  String get recommendationHistoryNotice => 'For reference only.';
+
+  @override
   String get dailyQuestionnaire => 'Daily Questionnaire';
 
   @override
@@ -67,6 +346,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pvtbAlertnessTest => '3-Minute Alertness Test';
+
+  @override
+  String get pvtGuideContinue => 'Continue';
+
+  @override
+  String get pvtGuideDetails => 'Test details and timing';
+
+  @override
+  String get pvtGuideTap => 'Tap as soon as you see green!';
+
+  @override
+  String get pvtGuideWait =>
+      'The button turns green after a random wait of 1 to 4 seconds. Tap it once right away. Don’t tap early or hold it down.';
+
+  @override
+  String get pvtGuideReady => 'Ready to start?';
+
+  @override
+  String get pvtGuideSit => 'Sit somewhere you won’t be interrupted.';
+
+  @override
+  String get pvtGuideFocus => 'Hold your phone steady and focus on the button.';
+
+  @override
+  String get pvtGuideStop => 'Stop the test if you feel dizzy or unwell.';
+
+  @override
+  String get pvtGuideReview => 'Review instructions';
+
+  @override
+  String get pvtGuideInterrupted =>
+      'Test interrupted. No result was saved. Please start again.';
 
   @override
   String get logout => 'Log Out';
@@ -194,10 +505,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deleted => 'Deleted.';
 
   @override
-  String get updateFailed => 'Update failed';
+  String get updateFailed =>
+      'Could not confirm the update. Please try again later.';
 
   @override
-  String get deleteFailed => 'Delete failed';
+  String get deleteFailed =>
+      'Could not confirm deletion. Please try again later.';
+
+  @override
+  String get drinkNameRequired => 'Enter the name of the drink.';
 
   @override
   String get networkError => 'Network error';
@@ -357,7 +673,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get caffeineSaveSuccess => 'Caffeine record saved.';
 
   @override
-  String get caffeineSaveFailed => 'Failed to save caffeine record.';
+  String get caffeineSaveFailed =>
+      'Could not save your caffeine record. Please try again later.';
+
+  @override
+  String get studyFutureIntake =>
+      'Log your drink after you have it. Check the date and time.';
 
   @override
   String get enterDrinkingTime => 'Please enter drinking time.';
@@ -547,7 +868,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get questionnaireReturnInstruction =>
-      'After completing the questionnaire, close the browser window and switch back to the WakeMate app.';
+      'Fill out and submit the form here. Then tap Back.';
+
+  @override
+  String get leaveQuestionnaire => 'Leave the questionnaire?';
+
+  @override
+  String get unsentQuestionnaire =>
+      'If you haven’t submitted your answers, leaving may discard them.';
+
+  @override
+  String get formExternalBlocked => 'Only this questionnaire opens here.';
 
   @override
   String get baselineQuestionnaireNotConfigured =>

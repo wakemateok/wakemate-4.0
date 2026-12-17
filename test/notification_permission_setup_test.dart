@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_app/screens/notification_center_page.dart';
 import 'package:my_app/screens/notification_permission_setup.dart';
 import 'package:my_app/screens/questionnaire_prompt_page.dart';
 import 'package:my_app/services/notification_service.dart';
@@ -33,6 +34,7 @@ void main() {
   var blockedChannel = false;
   var grantNotification = true;
   var grantExact = true;
+  var exactCheckFails = false;
   var grantChannel = true;
   var settingsFail = false;
   Completer<bool>? notificationReply;
@@ -67,6 +69,7 @@ void main() {
     blockedChannel = false;
     grantNotification = true;
     grantExact = true;
+    exactCheckFails = false;
     grantChannel = true;
     settingsFail = false;
     notificationReply = null;
@@ -77,11 +80,13 @@ void main() {
           switch (call.method) {
             case 'initialize':
               return true;
+            case 'getActiveNotifications':
             case 'pendingNotificationRequests':
               return [];
             case 'areNotificationsEnabled':
               return allowed;
             case 'canScheduleExactNotifications':
+              if (exactCheckFails) throw PlatformException(code: 'unavailable');
               return exact;
             case 'requestNotificationsPermission':
               allowed =
@@ -155,6 +160,7 @@ void main() {
     WidgetTester tester, {
     String language = 'zh',
     bool questionnaire = false,
+    double scale = 1.5,
   }) async {
     notifications = NotificationService.forTesting();
     final gate = NotificationPermissionGate(
@@ -165,6 +171,18 @@ void main() {
       qa.app(
         questionnaire ? QuestionnaireGate(child: gate) : gate,
         Locale(language),
+        scale: scale,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openCenter(WidgetTester tester) async {
+    await tester.pumpWidget(
+      qa.app(
+        NotificationCenterPage(notifications: notifications),
+        const Locale('zh'),
+        scale: 1,
       ),
     );
     await tester.pumpAndSettle();
@@ -185,9 +203,23 @@ void main() {
       expect(requested('requestNotificationsPermission'), 0);
       expect(requested('requestExactAlarmsPermission'), 0);
       expect(requested('createNotificationChannel'), 3);
+      expect(find.text('開啟提醒'), findsOneWidget);
+      for (final label in ['咖啡因通知分類', '手機通知', '準時提醒', '待設定']) {
+        expect(find.text(label), findsNothing);
+      }
+      expect(requested('canScheduleExactNotifications'), 0);
       await press(tester, configure);
+      expect(find.text('開啟準時提醒'), findsOneWidget);
+      expect(requested('requestExactAlarmsPermission'), 0);
+      await press(tester, configure);
+      expect(exact, isTrue);
       expect(find.text('main-app'), findsOneWidget);
       expect(requested('requestNotificationsPermission'), 1);
+      await notifications.showCalculationComplete(
+        recommendationCount: 1,
+        languageCode: 'zh',
+      );
+      expect(requested('show'), 1);
       expect(requested('requestExactAlarmsPermission'), 1);
       expect(
         settingsCalls.where((call) => call.method.startsWith('open')),
@@ -216,14 +248,91 @@ void main() {
   );
 
   testWidgets(
-    'granted notification access is skipped when only exact access is missing',
+    'only missing exact access is offered; Later persists on restart',
     (tester) async {
       allowed = true;
       await open(tester);
-      await press(tester, configure);
-      expect(requested('requestNotificationsPermission'), 0);
-      expect(requested('requestExactAlarmsPermission'), 1);
+      expect(find.text('開啟準時提醒'), findsOneWidget);
+      expect(find.text('開啟提醒'), findsNothing);
+      await press(tester, later);
       expect(find.text('main-app'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await open(tester);
+      expect(find.text('main-app'), findsOneWidget);
+      expect(requested('requestNotificationsPermission'), 0);
+      expect(requested('requestExactAlarmsPermission'), 0);
+      expect(allowed, isTrue);
+    },
+  );
+
+  testWidgets(
+    'declining special access continues with ordinary notifications',
+    (tester) async {
+      sdk = 31;
+      allowed = true;
+      grantExact = false;
+      await open(tester);
+      await press(tester, configure);
+      expect(requested('requestExactAlarmsPermission'), 1);
+      expect(requested('requestNotificationsPermission'), 0);
+      expect(find.text('main-app'), findsOneWidget);
+      expect(exact, isFalse);
+      await notifications.showCalculationComplete(
+        recommendationCount: 1,
+        languageCode: 'zh',
+      );
+      expect(requested('show'), 1);
+      expect(requested('requestExactAlarmsPermission'), 1);
+    },
+  );
+
+  testWidgets('Android 11 never probes or requests exact access', (
+    tester,
+  ) async {
+    sdk = 30;
+    allowed = true;
+    await open(tester);
+    expect(find.text('main-app'), findsOneWidget);
+    expect(requested('canScheduleExactNotifications'), 0);
+    expect(requested('requestExactAlarmsPermission'), 0);
+  });
+
+  testWidgets(
+    'existing exact access skips the second step after notification grant',
+    (tester) async {
+      exact = true;
+      await open(tester);
+      await press(tester, configure);
+      expect(find.text('main-app'), findsOneWidget);
+      expect(requested('requestNotificationsPermission'), 1);
+      expect(requested('requestExactAlarmsPermission'), 0);
+    },
+  );
+
+  testWidgets(
+    'an unavailable exact check never blocks ordinary notifications',
+    (tester) async {
+      exactCheckFails = true;
+      await open(tester);
+      await press(tester, configure);
+      expect(find.text('main-app'), findsOneWidget);
+      expect(requested('requestNotificationsPermission'), 1);
+      expect(requested('requestExactAlarmsPermission'), 0);
+    },
+  );
+
+  testWidgets(
+    'returning with exact permission finishes without another prompt',
+    (tester) async {
+      allowed = true;
+      await open(tester);
+      expect(find.text('開啟準時提醒'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      exact = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('main-app'), findsOneWidget);
+      expect(requested('requestExactAlarmsPermission'), 0);
     },
   );
 
@@ -262,6 +371,27 @@ void main() {
       await open(tester);
       expect(find.text('main-app'), findsOneWidget);
       expect(settingsCalls.length, priorQueries);
+      await expectLater(
+        notifications.showCalculationComplete(
+          recommendationCount: 1,
+          languageCode: 'zh',
+        ),
+        throwsA(isA<NotificationPermissionException>()),
+      );
+      expect(requested('requestNotificationsPermission'), 0);
+      expect(requested('show'), 0);
+      await openCenter(tester);
+      final sendTest = find.widgetWithText(ElevatedButton, '發送測試通知');
+      expect(tester.widget<ElevatedButton>(sendTest).onPressed, isNull);
+      expect(
+        find.byKey(const ValueKey('enable-exact-reminders')),
+        findsNothing,
+      );
+      await press(tester, find.byKey(const ValueKey('enable-reminders')));
+      expect(requested('requestNotificationsPermission'), 1);
+      expect(requested('requestExactAlarmsPermission'), 0);
+      expect(allowed, isTrue);
+      expect(tester.widget<ElevatedButton>(sendTest).onPressed, isNotNull);
     },
   );
 
@@ -279,18 +409,42 @@ void main() {
   );
 
   testWidgets(
-    'denied exact access leaves Later available without repeated notification prompts',
+    'after Later the user can still enable exact access from Notifications',
     (tester) async {
       allowed = true;
       grantExact = false;
       await open(tester);
-      await press(tester, configure);
-      expect(find.byType(NotificationPermissionSetupPage), findsOneWidget);
-      expect(requested('requestNotificationsPermission'), 0);
       await press(tester, later);
       expect(find.text('main-app'), findsOneWidget);
+      await openCenter(tester);
+      expect(requested('requestExactAlarmsPermission'), 0);
+      await press(tester, find.byKey(const ValueKey('enable-exact-reminders')));
+      expect(requested('requestExactAlarmsPermission'), 1);
+      expect(requested('requestNotificationsPermission'), 0);
+      expect(exact, isFalse);
+      expect(allowed, isTrue);
     },
   );
+
+  testWidgets('unblocking a muted channel requires a separate deliberate tap', (
+    tester,
+  ) async {
+    blockedChannel = true;
+    await open(tester);
+    await press(tester, configure);
+    expect(requested('requestNotificationsPermission'), 1);
+    expect(settingsCalls.where((c) => c.method.startsWith('open')), isEmpty);
+    expect(find.text('前往設定'), findsOneWidget);
+    await press(tester, configure);
+    expect(
+      settingsCalls.where((c) => c.method == 'openChannelSettings'),
+      hasLength(1),
+    );
+    expect(requested('requestExactAlarmsPermission'), 0);
+    expect(find.text('開啟準時提醒'), findsOneWidget);
+    await press(tester, later);
+    expect(find.text('main-app'), findsOneWidget);
+  });
 
   testWidgets(
     'older Android uses app settings instead of an unsupported runtime prompt',
@@ -339,7 +493,11 @@ void main() {
     settingsFail = true;
     await open(tester);
     expect(find.byType(NotificationPermissionSetupPage), findsOneWidget);
-    expect(find.textContaining('暫時無法'), findsOneWidget);
+    expect(find.text('讀不到設定，請稍後再試。'), findsOneWidget);
+    settingsFail = false;
+    await press(tester, configure);
+    expect(requested('requestNotificationsPermission'), 0);
+    expect(find.text('開啟提醒'), findsOneWidget);
     await press(tester, later);
     expect(find.text('main-app'), findsOneWidget);
   });
@@ -445,6 +603,24 @@ void main() {
     },
   );
 
+  testWidgets('typical phone shows both reminder choices without scrolling', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await open(tester, scale: 1);
+    expect(configure.hitTestable(), findsOneWidget);
+    expect(later.hitTestable(), findsOneWidget);
+    await qa.screenshot(tester, 'wakemate-1231-zh');
+    await press(tester, configure);
+    expect(find.text('開啟準時提醒'), findsOneWidget);
+    expect(configure.hitTestable(), findsOneWidget);
+    expect(later.hitTestable(), findsOneWidget);
+    await qa.screenshot(tester, 'wakemate-1231-zh-exact');
+  });
+
   for (final language in ['zh', 'en', 'id']) {
     for (final width in [320.0, 390.0]) {
       testWidgets(
@@ -455,10 +631,19 @@ void main() {
           addTearDown(tester.view.resetPhysicalSize);
           addTearDown(tester.view.resetDevicePixelRatio);
           await open(tester, language: language);
+          expect(configure.hitTestable(), findsOneWidget);
           expect(later.hitTestable(), findsOneWidget);
           await qa.screenshot(
             tester,
-            'notification-onboarding-$language-${width.toInt()}-20261027',
+            'notification-onboarding-$language-${width.toInt()}-1231',
+          );
+          await press(tester, configure);
+          expect(find.byIcon(Icons.alarm_on), findsOneWidget);
+          expect(configure.hitTestable(), findsOneWidget);
+          expect(later.hitTestable(), findsOneWidget);
+          await qa.screenshot(
+            tester,
+            'notification-exact-$language-${width.toInt()}-1231',
           );
           await tester.ensureVisible(later);
           await tester.pumpAndSettle();

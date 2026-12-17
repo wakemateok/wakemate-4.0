@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:my_app/config/app_release.dart';
+import 'study_privacy_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'questionnaire_page.dart';
 
 import 'package:my_app/config/questionnaire_links.dart';
 import 'package:my_app/gen_l10n/app_localizations.dart';
@@ -78,6 +80,7 @@ class _QuestionnairePromptPageState extends State<QuestionnairePromptPage> {
 
   QuestionnaireLinkSet _links = QuestionnaireLinks.fallback;
   bool _isLoadingLinks = true;
+  bool _formOpened = false;
 
   @override
   void initState() {
@@ -98,18 +101,12 @@ class _QuestionnairePromptPageState extends State<QuestionnairePromptPage> {
   Future<void> _openQuestionnaire(QuestionnaireLinkEntry entry) async {
     final l10n = AppLocalizations.of(context)!;
     final label = _questionnaireLabel(entry);
-    final uri = Uri.tryParse(entry.url.trim());
-
-    if (uri == null || !uri.hasScheme) {
+    if (questionnaireUri(entry.url) == null) {
       _showMessage('$label ${l10n.linkNotConfiguredSuffix}');
       return;
     }
 
-    final launched = await launchUrl(
-      uri,
-      mode: LaunchMode.externalApplication,
-      webOnlyWindowName: '_blank',
-    );
+    final launched = await QuestionnairePage.open(context, entry.url, label);
 
     if (!mounted) return;
     if (!launched) {
@@ -117,8 +114,12 @@ class _QuestionnairePromptPageState extends State<QuestionnairePromptPage> {
       return;
     }
 
-    _showMessage(l10n.questionnaireReturnInstruction);
-    await widget.onComplete();
+    if (AppRelease.protocol == 'pvtb') {
+      setState(() => _formOpened = true);
+    } else {
+      _showMessage(l10n.questionnaireReturnInstruction);
+      await widget.onComplete();
+    }
   }
 
   String _questionnaireLabel(QuestionnaireLinkEntry entry) {
@@ -163,41 +164,43 @@ class _QuestionnairePromptPageState extends State<QuestionnairePromptPage> {
                     color: _accentColor,
                   ),
                   const SizedBox(height: 20),
-                  Text(
-                    l10n.welcomeTitle,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _primaryColor,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
+                  if (AppRelease.protocol != 'pvtb') ...[
+                    Text(
+                      l10n.welcomeTitle,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _primaryColor,
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    l10n.welcomeBody,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _primaryColor.withValues(alpha: 0.84),
-                      fontSize: 16,
-                      height: 1.55,
+                    const SizedBox(height: 14),
+                    Text(
+                      l10n.welcomeBody,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _primaryColor.withValues(alpha: 0.84),
+                        fontSize: 16,
+                        height: 1.55,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    l10n.welcomeFirstSteps,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: _primaryColor.withValues(alpha: 0.78),
-                      fontSize: 15,
-                      height: 1.5,
+                    const SizedBox(height: 10),
+                    Text(
+                      l10n.welcomeFirstSteps,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _primaryColor.withValues(alpha: 0.78),
+                        fontSize: 15,
+                        height: 1.5,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 30),
-                  Divider(
-                    color: _primaryColor.withValues(alpha: 0.14),
-                    thickness: 1,
-                  ),
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 30),
+                    Divider(
+                      color: _primaryColor.withValues(alpha: 0.14),
+                      thickness: 1,
+                    ),
+                    const SizedBox(height: 24),
+                  ],
                   Text(
                     l10n.baselineQuestionnaireTitle,
                     textAlign: TextAlign.center,
@@ -209,7 +212,9 @@ class _QuestionnairePromptPageState extends State<QuestionnairePromptPage> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    l10n.baselineQuestionnaireBody,
+                    AppRelease.protocol == 'pvtb'
+                        ? l10n.studyBeforeForm
+                        : l10n.baselineQuestionnaireBody,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: _primaryColor.withValues(alpha: 0.82),
@@ -219,7 +224,9 @@ class _QuestionnairePromptPageState extends State<QuestionnairePromptPage> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    l10n.questionnaireReturnInstruction,
+                    _formOpened
+                        ? l10n.studyFormReturn
+                        : l10n.questionnaireReturnInstruction,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: _primaryColor.withValues(alpha: 0.7),
@@ -228,6 +235,22 @@ class _QuestionnairePromptPageState extends State<QuestionnairePromptPage> {
                     ),
                   ),
                   const SizedBox(height: 28),
+                  if (AppRelease.protocol == 'pvtb') ...[
+                    ExpansionTile(
+                      title: Text(l10n.studySections),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(l10n.studySectionsBody),
+                        ),
+                      ],
+                    ),
+                    TextButton.icon(
+                      onPressed: () => StudyPrivacyPage.open(context),
+                      icon: const Icon(Icons.privacy_tip_outlined),
+                      label: Text(l10n.studyPrivacy),
+                    ),
+                  ],
                   if (_isLoadingLinks) ...[
                     LinearProgressIndicator(color: _accentColor),
                     const SizedBox(height: 16),
@@ -273,7 +296,7 @@ class _QuestionnairePromptPageState extends State<QuestionnairePromptPage> {
                       ),
                     ),
                     child: Text(
-                      l10n.skipEnterApp,
+                      _formOpened ? l10n.studyDone : l10n.skipEnterApp,
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -305,7 +328,7 @@ class _QuestionnaireButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return ElevatedButton.icon(
       onPressed: enabled ? onPressed : null,
-      icon: const Icon(Icons.open_in_new_outlined),
+      icon: const Icon(Icons.assignment_outlined),
       label: Text(label),
       style: ElevatedButton.styleFrom(
         backgroundColor: const Color(0xFF4B6B7A),

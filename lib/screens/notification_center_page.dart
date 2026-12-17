@@ -30,6 +30,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage>
   bool _isLoading = true;
   bool _isSendingTest = false;
   bool _isRequestingExact = false;
+  bool _isEnabling = false;
   int _loadGeneration = 0;
   NotificationReadiness _readiness = const NotificationReadiness();
   String? _loadError;
@@ -120,7 +121,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage>
     }
     if (code == 'invalid_icon') {
       return _text(
-        zh: '通知元件初始化失敗（invalid_icon）。請更新 App 後重新開啟並重試。',
+        zh: '通知沒能啟動。請更新 App，再打開重試（invalid_icon）。',
         en:
             'Notification initialization failed (invalid_icon). Update the app, reopen it and retry.',
         id:
@@ -128,7 +129,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage>
       );
     }
     return _text(
-      zh: '通知功能尚未確認，請重新整理；若仍失敗，請回報此畫面。錯誤代碼：$code',
+      zh: '還讀不到通知狀態，請重新整理。如果還是不行，請回報這個畫面（$code）。',
       en:
           'Notification status is unconfirmed. Refresh and report this screen if it still fails. Error code: $code',
       id:
@@ -149,13 +150,13 @@ class _NotificationCenterPageState extends State<NotificationCenterPage>
       message =
           sent
               ? _text(
-                zh: '已交給手機系統發送，請確認通知列是否出現。',
+                zh: '已請手機發通知。下拉通知列，看看有沒有收到。',
                 en:
                     'Submitted to the phone system. Please check the notification tray.',
                 id: 'Dikirim ke sistem ponsel. Periksa bilah notifikasi.',
               )
               : _text(
-                zh: '此裝置不支援 App 內通知測試',
+                zh: '這台裝置不能在 App 裡測試通知',
                 en: 'Notification test is not supported on this device.',
                 id: 'Tes notifikasi tidak didukung di perangkat ini.',
               );
@@ -197,13 +198,13 @@ class _NotificationCenterPageState extends State<NotificationCenterPage>
       message =
           allowed
               ? _text(
-                zh: '已允許準時排程，尚未到期的提醒已重新嘗試排程。',
+                zh: '準時提醒已開啟，也已嘗試重新安排還沒到時間的提醒。',
                 en: 'Exact scheduling allowed. Future reminders were retried.',
                 id:
                     'Penjadwalan tepat waktu diizinkan. Pengingat mendatang dijadwalkan ulang.',
               )
               : _text(
-                zh: '尚未允許準時排程，提醒可能延遲。',
+                zh: '準時提醒還沒開，通知可能會晚一點。',
                 en: 'Exact scheduling is not allowed; reminders may be delayed.',
                 id:
                     'Penjadwalan tepat waktu belum diizinkan; pengingat bisa terlambat.',
@@ -221,12 +222,30 @@ class _NotificationCenterPageState extends State<NotificationCenterPage>
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  String _permissionValue(bool? value) =>
-      value == null
-          ? _text(zh: '未確認', en: 'Unknown', id: 'Belum dikonfirmasi')
-          : value
-          ? _text(zh: '已允許', en: 'Allowed', id: 'Diizinkan')
-          : _text(zh: '未允許', en: 'Not allowed', id: 'Tidak diizinkan');
+  Future<void> _enableReminders() async {
+    if (_isEnabling) return;
+    setState(() => _isEnabling = true);
+    final language = Localizations.localeOf(context).languageCode;
+    try {
+      final status = await _notifications
+          .preparePermissionSetup(languageCode: language)
+          .timeout(const Duration(seconds: 8));
+      if (!mounted) return;
+      await _notifications.enableReminders(status, languageCode: language);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(_notificationFailure(error))));
+    } finally {
+      if (mounted) setState(() => _isEnabling = false);
+    }
+    if (mounted) await _loadRecords();
+  }
+
+  bool get _remindersOff =>
+      _readiness.notificationsEnabled == false ||
+      _readiness.caffeineChannelEnabled == false;
 
   Widget _buildReadiness() {
     if (kIsWeb) {
@@ -238,50 +257,64 @@ class _NotificationCenterPageState extends State<NotificationCenterPage>
         ),
       );
     }
+    if (_isLoading || _readiness.notificationsEnabled == null) {
+      return const SizedBox.shrink();
+    }
+    final off = _remindersOff;
+    final delayed = !off && _readiness.exactAlarmsAllowed == false;
     return Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(
-        '${_text(zh: '手機通知權限', en: 'Notification permission', id: 'Izin notifikasi')}: ${_permissionValue(_readiness.notificationsEnabled)}',
-      ),
-      const SizedBox(height: 6),
-      if (_readiness.caffeineChannelEnabled != null) ...[
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Text(
-          '${_text(zh: '咖啡因通知分類', en: 'Caffeine notification channel', id: 'Kategori notifikasi kafein')}: ${_permissionValue(_readiness.caffeineChannelEnabled)}',
+          off
+              ? _text(
+                zh: '咖啡因提醒未開啟',
+                en: 'Caffeine reminders are off',
+                id: 'Pengingat kafein belum aktif',
+              )
+              : delayed
+              ? _text(
+                zh: '提醒已開啟，通知可能會晚一點。',
+                en: 'Reminders are on but may arrive late.',
+                id: 'Pengingat aktif, tetapi bisa terlambat.',
+              )
+              : _text(
+                zh: '咖啡因提醒已開啟',
+                en: 'Caffeine reminders are on',
+                id: 'Pengingat kafein aktif',
+              ),
           style: TextStyle(
-            color:
-                _readiness.caffeineChannelEnabled == false
-                    ? Colors.deepOrange
-                    : null,
+            color: off ? const Color(0xFF994300) : _primaryColor,
           ),
         ),
-        const SizedBox(height: 6),
-      ],
-      Text(
-        '${_text(zh: '準時提醒權限', en: 'Exact reminder permission', id: 'Izin pengingat tepat waktu')}: ${_permissionValue(_readiness.exactAlarmsAllowed)}',
-        style: TextStyle(
-          color:
-              _readiness.exactAlarmsAllowed == false ? Colors.deepOrange : null,
-        ),
-      ),
-      if (_readiness.exactAlarmsAllowed != true)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
+        if (off || delayed) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: ValueKey(off ? 'enable-reminders' : 'enable-exact-reminders'),
             style: _diagnosticButtonStyle(),
-            key: const ValueKey('enable-exact-reminders'),
-            onPressed: _isRequestingExact ? null : _requestExact,
-            icon: const Icon(Icons.alarm_on),
+            onPressed:
+                _isEnabling || _isRequestingExact
+                    ? null
+                    : off
+                    ? _enableReminders
+                    : _requestExact,
+            icon: Icon(off ? Icons.notifications_outlined : Icons.alarm_on),
             label: Text(
-              _text(
-                zh: '開啟準時提醒',
-                en: 'Enable exact reminders',
-                id: 'Aktifkan pengingat tepat waktu',
-              ),
+              off
+                  ? _text(
+                    zh: '開啟提醒',
+                    en: 'Enable reminders',
+                    id: 'Aktifkan pengingat',
+                  )
+                  : _text(
+                    zh: '開啟準時提醒',
+                    en: 'Enable exact reminders',
+                    id: 'Aktifkan pengingat tepat waktu',
+                  ),
             ),
           ),
-        ),
-    ],
+        ],
+      ],
     );
   }
 
@@ -490,7 +523,10 @@ class _NotificationCenterPageState extends State<NotificationCenterPage>
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: _isSendingTest ? null : _sendTestNotification,
+                      onPressed:
+                          _isSendingTest || _remindersOff || _isLoading
+                              ? null
+                              : _sendTestNotification,
                       icon:
                           _isSendingTest
                               ? const SizedBox(
@@ -552,9 +588,9 @@ class _NotificationCenterPageState extends State<NotificationCenterPage>
                     Expanded(
                       child: Text(
                         _text(
-                          zh: 'App 登記的待發送咖啡因提醒',
-                          en: 'Registered pending caffeine reminders',
-                          id: 'Pengingat kafein tertunda yang terdaftar',
+                          zh: '待發送提醒',
+                          en: 'Pending reminders',
+                          id: 'Pengingat tertunda',
                         ),
                         style: TextStyle(
                           color: _primaryColor,
@@ -568,7 +604,7 @@ class _NotificationCenterPageState extends State<NotificationCenterPage>
                       semanticsLabel:
                           _pendingReminderCount == null
                               ? _text(
-                                zh: '提醒數量未知',
+                                zh: '還讀不到提醒數量',
                                 en: 'Reminder count unknown',
                                 id: 'Jumlah pengingat tidak diketahui',
                               )

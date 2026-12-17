@@ -4,6 +4,41 @@ import 'package:http/http.dart' as http;
 import 'package:my_app/api/api_config.dart';
 import 'package:my_app/api/app_http.dart';
 
+// Only the respondent URL is accepted; never open an editable form or an external site.
+Uri? questionnaireUri(String input) {
+  final uri = Uri.tryParse(input.trim());
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host != 'docs.google.com' ||
+      uri.userInfo.isNotEmpty ||
+      uri.port != 443 ||
+      !RegExp(
+        r'^/forms/d/(?:e/)?[A-Za-z0-9_-]+/viewform/?$',
+      ).hasMatch(uri.path)) {
+    return null;
+  }
+  return uri.replace(
+    queryParameters: {...uri.queryParameters, 'embedded': 'true'},
+  );
+}
+
+bool allowsFormNavigation(Uri form, String target) {
+  final uri = Uri.tryParse(target);
+  if (uri == null ||
+      uri.scheme != form.scheme ||
+      uri.host != form.host ||
+      uri.port != form.port ||
+      uri.userInfo.isNotEmpty)
+    return false;
+  final base = form.path.replaceFirst(RegExp(r'/viewform/?$'), '/');
+  return [
+    'viewform',
+    'formResponse',
+    'closedform',
+    'alreadyresponded',
+  ].any((page) => uri.path == '$base$page' || uri.path == '$base$page/');
+}
+
 enum QuestionnaireLinkKind {
   chineseBaseline,
   indonesianBaseline,

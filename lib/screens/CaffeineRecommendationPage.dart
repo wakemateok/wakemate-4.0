@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:my_app/widgets/app_page_route.dart';
+import 'package:my_app/widgets/record_styles.dart';
 import 'package:my_app/api/home_data.dart';
 import 'package:my_app/api/recommendation_failure.dart';
 import 'package:my_app/services/recommendation_invalidation.dart';
@@ -34,10 +35,10 @@ class CaffeineRecommendationPage extends StatefulWidget {
       _CaffeineRecommendationPageState();
 }
 
-class _CaffeineRecommendationPageState extends State<CaffeineRecommendationPage>
-    with SingleTickerProviderStateMixin {
-  final Color _primaryColor = const Color(0xFF1F3D5B);
-  final Color _accentColor = const Color(0xFF5E91B3);
+class _CaffeineRecommendationPageState
+    extends State<CaffeineRecommendationPage> {
+  final Color _primaryColor = RecordStyles.primary;
+  final Color _accentColor = RecordStyles.accent;
 
   bool _isLoading = true;
   String _errorMessage = "";
@@ -46,31 +47,18 @@ class _CaffeineRecommendationPageState extends State<CaffeineRecommendationPage>
   RecommendationFailure? _failure;
   late final HomeRepository _repository;
 
-  late AnimationController _animationController;
-  late Animation<double> _fadeAnimation;
-
   @override
   void initState() {
     super.initState();
     _repository = widget.repository ?? HomeRepository();
-    _animationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 800),
-    );
-    _fadeAnimation = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(parent: _animationController, curve: Curves.easeIn),
-    );
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      sendAllDataAndFetchRecommendation();
-      _animationController.forward();
+      if (mounted) sendAllDataAndFetchRecommendation();
     });
   }
 
   @override
   void dispose() {
     if (widget.repository == null) _repository.close();
-    _animationController.dispose();
     super.dispose();
   }
 
@@ -104,25 +92,12 @@ class _CaffeineRecommendationPageState extends State<CaffeineRecommendationPage>
       currentHistory = [];
     }
 
-    final replacementDates = <String>{
-      DateFormat('yyyy-MM-dd').format(widget.selectedDate),
-      ...newEntries
-          .map((item) => recommendationTiming(item))
-          .whereType<DateTime>()
-          .map((time) => DateFormat('yyyy-MM-dd').format(time)),
-    };
-
+    // Replace future entries only after the server confirms the new plan.
+    final now = taipeiNow();
     currentHistory =
-        currentHistory.where((item) {
-          final timingStr =
-              item['recommended_caffeine_intake_timing']?.toString() ?? '';
-          if (timingStr.isEmpty) return true;
-          final parsed = apiTimestampToTaipei(timingStr);
-          if (parsed == null) return true;
-          return !replacementDates.contains(
-            DateFormat('yyyy-MM-dd').format(parsed),
-          );
-        }).toList();
+        currentHistory
+            .where((row) => recommendationTiming(row)?.isBefore(now) == true)
+            .toList();
 
     currentHistory.addAll(dedupeRecommendations(newEntries));
     await prefs.setString(
@@ -142,12 +117,15 @@ class _CaffeineRecommendationPageState extends State<CaffeineRecommendationPage>
     final l10n = AppLocalizations.of(context)!;
     final languageCode = Localizations.localeOf(context).languageCode;
     try {
-      await invalidateFutureRecommendations(userId: widget.userId);
       final snapshot = await _repository.load(widget.userId, recalculate: true);
       if (!mounted) return;
       if (snapshot.calculationFailed ||
           !snapshot.hasSleep ||
           !snapshot.hasWake) {
+        if (!snapshot.recommendationReadUnavailable) {
+          await invalidateFutureRecommendations(userId: widget.userId);
+          if (!mounted) return;
+        }
         _failure =
             snapshot.recommendationFailure ??
             const RecommendationFailure('missing_inputs');
@@ -172,13 +150,14 @@ class _CaffeineRecommendationPageState extends State<CaffeineRecommendationPage>
       _showSnackBar(l10n.recommendationFetched, color: Colors.green);
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(
-          builder:
-              (_) => CaffeineHistoryPage(
-                userId: widget.userId,
-                selectedDate: widget.selectedDate,
-                confirmedEntries: snapshot.recommendations,
-              ),
+        appPageRoute<void>(
+          context,
+          CaffeineHistoryPage(
+            userId: widget.userId,
+            selectedDate: widget.selectedDate,
+            confirmedEntries: snapshot.recommendations,
+          ),
+          fade: true,
         ),
       );
     } catch (_) {
@@ -226,7 +205,6 @@ class _CaffeineRecommendationPageState extends State<CaffeineRecommendationPage>
       _isEmptyResult = false;
       _isLoading = false;
     });
-    _animationController.forward(from: 1);
   }
 
   void _showEmptyResult() {
@@ -237,7 +215,6 @@ class _CaffeineRecommendationPageState extends State<CaffeineRecommendationPage>
       _isEmptyResult = true;
       _isLoading = false;
     });
-    _animationController.forward(from: 1);
   }
 
   @override
@@ -266,13 +243,10 @@ class _CaffeineRecommendationPageState extends State<CaffeineRecommendationPage>
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 720),
-                      child: FadeTransition(
-                        opacity: _fadeAnimation,
-                        child:
-                            _isLoading
-                                ? _buildLoadingWidget(l10n)
-                                : _buildMessageWidget(l10n),
-                      ),
+                      child:
+                          _isLoading
+                              ? _buildLoadingWidget(l10n)
+                              : _buildMessageWidget(l10n),
                     ),
                   ),
                 ),
@@ -301,7 +275,7 @@ class _CaffeineRecommendationPageState extends State<CaffeineRecommendationPage>
         Text(
           l10n.recommendationNote,
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.grey[600], fontSize: 14),
+          style: const TextStyle(color: Color(0xFF425B60), fontSize: 14),
         ),
       ],
     );
@@ -339,15 +313,7 @@ class _CaffeineRecommendationPageState extends State<CaffeineRecommendationPage>
           onPressed: sendAllDataAndFetchRecommendation,
           icon: const Icon(Icons.refresh, size: 20),
           label: Text(l10n.retry, style: const TextStyle(fontSize: 18)),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _primaryColor,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 15),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(15),
-            ),
-            elevation: 8,
-          ),
+          style: RecordStyles.save,
         ),
         const SizedBox(height: 15),
         if (_failure?.code == 'sleep_wake_overlap')

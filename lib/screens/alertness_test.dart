@@ -8,25 +8,35 @@ import 'package:my_app/api/app_http.dart';
 import 'package:my_app/gen_l10n/app_localizations.dart';
 import 'package:my_app/services/recommendation_invalidation.dart';
 import 'package:my_app/utils/review_text.dart';
+import 'pvt_test_guide.dart';
 
 enum AlertnessTestVersion { brief, pvtb3Minute }
+
+class _PvtResultRejected implements Exception {}
 
 class AlertnessTestPage extends StatefulWidget {
   final String userId;
   final AlertnessTestVersion version;
   final http.Client? client;
+  final bool firstKnownTest;
 
   const AlertnessTestPage({super.key, required this.userId, this.client})
-    : version = AlertnessTestVersion.brief;
+    : version = AlertnessTestVersion.brief,
+      firstKnownTest = false;
 
-  const AlertnessTestPage.pvtb({super.key, required this.userId, this.client})
-    : version = AlertnessTestVersion.pvtb3Minute;
+  const AlertnessTestPage.pvtb({
+    super.key,
+    required this.userId,
+    this.client,
+    this.firstKnownTest = false,
+  }) : version = AlertnessTestVersion.pvtb3Minute;
 
   @override
   State<AlertnessTestPage> createState() => _AlertnessTestPageState();
 }
 
-class _AlertnessTestPageState extends State<AlertnessTestPage> {
+class _AlertnessTestPageState extends State<AlertnessTestPage>
+    with WidgetsBindingObserver {
   // 定義顏色和樣式
   final Color _primaryColor = const Color(0xFF1F3D5B); // 深藍色
   final Color _successColor = const Color(0xFF32C669); // 綠色
@@ -52,6 +62,8 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
   Duration _remainingTime = Duration.zero;
   int _stimulusElapsedMs = 0;
   bool _hasCompleted = false;
+  bool _interrupted = false;
+  bool _savedThisSession = false;
   bool _isError = false;
 
   int _lapses = 0;
@@ -92,10 +104,41 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
     }
   }
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_isPvtB || !_testStarted || _hasCompleted) return;
+    if (state != AppLifecycleState.hidden &&
+        state != AppLifecycleState.paused &&
+        state != AppLifecycleState.detached) {
+      return;
+    }
+    // Background time is not valid observation time, even if a timer fires.
+    _cancelAllTimers();
+    setState(() {
+      _interrupted = true;
+      _hasCompleted = true;
+      _testStarted = false;
+      _isWaiting = true;
+      _isError = true;
+      _boxColor = _boxDefaultColor;
+      _pressedPointers.clear();
+      _reactionTimes.clear();
+      _stimulusElapsedMs = 0;
+      _testDeadline = null;
+    });
+  }
+
   void _startTest() {
     final l10n = AppLocalizations.of(context)!;
     _cancelAllTimers();
     setState(() {
+      _interrupted = false;
       _reactionTimes.clear();
       _currentTrial = 0;
       _lapses = 0;
@@ -378,6 +421,16 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
     final pageContext = context;
     var saving = false;
     String? saveError;
+    String? invalidReason;
+    if (_isPvtB && _reactionTimes.isNotEmpty && avgTime > 3000) {
+      invalidReason = _text(
+        zh: '這次的平均反應時間超過 3 秒，無法儲存。你可以重新測試或離開。',
+        en:
+            'Your average reaction time exceeded 3 seconds. This result cannot be saved. You can retake the test or leave.',
+        id:
+            'Rata-rata waktu reaksi melebihi 3 detik. Hasil tidak dapat disimpan. Kamu bisa mengulang tes atau keluar.',
+      );
+    }
     setState(() {
       _selectedKssLevel = null;
     });
@@ -392,7 +445,7 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
             builder: (dialogContext, refreshDialog) {
               Future<void> save({required bool retest}) async {
                 if (saving) return;
-                if (_reactionTimes.isEmpty) {
+                if (_reactionTimes.isEmpty || invalidReason != null) {
                   if (retest) {
                     Navigator.of(dialogContext).pop();
                     _startTest();
@@ -407,22 +460,50 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
                   saveError = null;
                 });
                 try {
-                  await _sendAverageReactionTime(
+                  final recovered = await _sendAverageReactionTime(
                     avgTime,
                     _selectedKssLevel,
                     _lapses,
                     _falseStarts,
                   );
                   if (!mounted || !dialogContext.mounted) return;
+                  final first = widget.firstKnownTest && !_savedThisSession;
+                  _savedThisSession = true;
                   Navigator.of(dialogContext).pop();
                   ScaffoldMessenger.of(pageContext).showSnackBar(
-                    SnackBar(content: Text(l10n.alertnessDataSent)),
+                    SnackBar(
+                      content: Text(
+                        recovered
+                            ? _text(
+                              zh: '測驗已儲存，但還沒確認推薦是否更新。',
+                              en:
+                                  'Test saved. The recommendation update is not confirmed.',
+                              id:
+                                  'Tes tersimpan. Pembaruan rekomendasi belum dikonfirmasi.',
+                            )
+                            : first
+                            ? l10n.studyFirstTestSaved
+                            : l10n.alertnessDataSent,
+                      ),
+                    ),
                   );
                   if (retest) {
                     _startTest();
                   } else {
                     Navigator.of(pageContext).maybePop(true);
                   }
+                } on _PvtResultRejected {
+                  if (!dialogContext.mounted) return;
+                  refreshDialog(() {
+                    saving = false;
+                    invalidReason = _text(
+                      zh: '這次的測驗結果不符合儲存條件。你可以重新測試或離開。',
+                      en:
+                          'This result cannot be saved. You can retake the test or leave.',
+                      id:
+                          'Hasil tes ini tidak dapat disimpan. Kamu bisa mengulang tes atau keluar.',
+                    );
+                  });
                 } catch (error) {
                   if (!dialogContext.mounted) return;
                   refreshDialog(() {
@@ -432,11 +513,174 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
                             ? l10n.settingsRequestTimeout
                             : error is http.ClientException
                             ? l10n.alertnessNetworkSubmitFailed
-                            : error.toString();
+                            : l10n.settingsServerUnavailable;
                   });
                 }
               }
 
+              if (invalidReason != null) {
+                return PopScope(
+                  canPop: false,
+                  child: AlertDialog(
+                    scrollable: true,
+                    title: Text(l10n.alertnessResultTitle),
+                    content: Text(
+                      invalidReason!,
+                      key: const ValueKey('alertness-invalid-result'),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => save(retest: false),
+                        child: Text(_text(zh: '離開', en: 'Leave', id: 'Keluar')),
+                      ),
+                      FilledButton(
+                        key: const ValueKey('alertness-retest'),
+                        onPressed: () => save(retest: true),
+                        child: Text(l10n.alertnessRetest),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              final media = MediaQuery.of(dialogContext);
+              final compact =
+                  _isPvtB &&
+                  (media.size.height - media.padding.vertical < 520 ||
+                      media.size.width < 360 ||
+                      media.textScaler.scale(16) > 20);
+              Widget shortLabel(String label) => FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label, maxLines: 1),
+              );
+              final title = Text(
+                l10n.alertnessResultTitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: _primaryColor,
+                ),
+              );
+              final actions = <Widget>[
+                if (_reactionTimes.isNotEmpty)
+                  TextButton(
+                    style:
+                        compact
+                            ? TextButton.styleFrom(
+                              padding: const EdgeInsets.all(4),
+                            )
+                            : null,
+                    onPressed:
+                        saving
+                            ? null
+                            : () async {
+                              final discard = await showDialog<bool>(
+                                context: dialogContext,
+                                builder:
+                                    (confirmContext) => AlertDialog(
+                                      title: Text(
+                                        _text(
+                                          zh: '放棄本次結果？',
+                                          en: 'Discard this result?',
+                                          id: 'Buang hasil ini?',
+                                        ),
+                                      ),
+                                      content: Text(
+                                        _text(
+                                          zh: '離開後無法在這裡重試。你也可以取消，再試著儲存。',
+                                          en:
+                                              'You cannot retry this result after leaving. Cancel to try saving again.',
+                                          id:
+                                              'Setelah keluar, kamu tidak bisa mencoba lagi. Batalkan untuk mencoba menyimpan lagi.',
+                                        ),
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed:
+                                              () => Navigator.of(
+                                                confirmContext,
+                                              ).pop(false),
+                                          child:
+                                              compact
+                                                  ? shortLabel(
+                                                    _text(
+                                                      zh: '放棄',
+                                                      en: 'Discard',
+                                                      id: 'Buang',
+                                                    ),
+                                                  )
+                                                  : Text(l10n.cancel),
+                                        ),
+                                        TextButton(
+                                          onPressed:
+                                              () => Navigator.of(
+                                                confirmContext,
+                                              ).pop(true),
+                                          child: Text(
+                                            _text(
+                                              zh: '放棄並離開',
+                                              en: 'Discard and leave',
+                                              id: 'Buang dan keluar',
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                              );
+                              if (discard == true &&
+                                  mounted &&
+                                  dialogContext.mounted) {
+                                Navigator.of(dialogContext).pop();
+                                Navigator.of(pageContext).maybePop();
+                              }
+                            },
+                    child: Text(
+                      _text(
+                        zh: '放棄結果',
+                        en: 'Discard result',
+                        id: 'Buang hasil',
+                      ),
+                    ),
+                  ),
+                TextButton(
+                  key: const ValueKey('alertness-retest'),
+                  onPressed: saving ? null : () => save(retest: true),
+                  style: TextButton.styleFrom(
+                    padding: compact ? const EdgeInsets.all(4) : null,
+                    foregroundColor: _primaryColor,
+                    textStyle: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  child:
+                      compact
+                          ? shortLabel(
+                            _text(zh: '重測', en: 'Retest', id: 'Ulang'),
+                          )
+                          : Text(l10n.alertnessRetest),
+                ),
+                ElevatedButton(
+                  key: const ValueKey('alertness-save-result'),
+                  onPressed: saving ? null : () => save(retest: false),
+                  style: ElevatedButton.styleFrom(
+                    padding: compact ? const EdgeInsets.all(4) : null,
+                    backgroundColor: _primaryColor,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child:
+                      compact
+                          ? shortLabel(
+                            saving
+                                ? l10n.saving
+                                : _reactionTimes.isEmpty
+                                ? l10n.alertnessDoneClose
+                                : _text(zh: '儲存', en: 'Save', id: 'Simpan'),
+                          )
+                          : Text(
+                            saving ? l10n.saving : l10n.alertnessDoneClose,
+                          ),
+                ),
+              ];
               return PopScope(
                 canPop: false,
                 child: AlertDialog(
@@ -444,22 +688,27 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   backgroundColor: _backgroundColor,
-                  title: Text(
-                    l10n.alertnessResultTitle,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: _primaryColor,
-                    ),
-                  ),
+                  insetPadding:
+                      compact
+                          ? const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          )
+                          : null,
+                  contentPadding:
+                      compact ? const EdgeInsets.fromLTRB(16, 12, 16, 8) : null,
+                  actionsPadding:
+                      compact ? const EdgeInsets.fromLTRB(8, 0, 8, 8) : null,
+                  title: compact ? null : title,
                   content: SingleChildScrollView(
                     child: ListBody(
                       children: [
+                        if (compact) title,
                         const SizedBox(height: 10),
                         if (_reactionTimes.isEmpty)
                           Text(
                             _text(
-                              zh: '沒有有效的反應時間，這次不會上傳測試結果。請重新測試。',
+                              zh: '這次沒記到有效反應，不會上傳結果。請再測一次。',
                               en:
                                   'No valid reaction times were recorded. This result will not be uploaded. Please test again.',
                               id:
@@ -474,7 +723,7 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
                           ),
                           Text(
                             _text(
-                              zh: '結果尚未確認儲存，請確認網路後重試。',
+                              zh: '還不確定結果有沒有存好。請檢查網路再試一次。',
                               en:
                                   'Saving is not confirmed. Check the connection and try again.',
                               id:
@@ -522,6 +771,7 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
                                 child: DropdownButton<int>(
                                   value: _selectedKssLevel,
                                   isExpanded: true,
+                                  itemHeight: null,
                                   hint: Text(l10n.alertnessChooseKssHint),
                                   items:
                                       kssLevels.map((int level) {
@@ -555,97 +805,27 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
                     ),
                   ),
                   actionsAlignment: MainAxisAlignment.spaceAround,
-                  actions: [
-                    if (_reactionTimes.isNotEmpty)
-                      TextButton(
-                        onPressed:
-                            saving
-                                ? null
-                                : () async {
-                                  final discard = await showDialog<bool>(
-                                    context: dialogContext,
-                                    builder:
-                                        (confirmContext) => AlertDialog(
-                                          title: Text(
-                                            _text(
-                                              zh: '放棄本次結果？',
-                                              en: 'Discard this result?',
-                                              id: 'Buang hasil ini?',
-                                            ),
-                                          ),
-                                          content: Text(
-                                            _text(
-                                              zh:
-                                                  '結果尚未確認上傳。離開後將捨棄本次結果；也可以取消並繼續重試儲存。',
-                                              en:
-                                                  'Uploading has not been confirmed. Leaving discards this result. Cancel to keep it and retry saving.',
-                                              id:
-                                                  'Unggahan belum dikonfirmasi. Jika keluar, hasil ini dibuang. Batalkan untuk mencoba menyimpan lagi.',
-                                            ),
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed:
-                                                  () => Navigator.of(
-                                                    confirmContext,
-                                                  ).pop(false),
-                                              child: Text(l10n.cancel),
-                                            ),
-                                            TextButton(
-                                              onPressed:
-                                                  () => Navigator.of(
-                                                    confirmContext,
-                                                  ).pop(true),
-                                              child: Text(
-                                                _text(
-                                                  zh: '放棄並離開',
-                                                  en: 'Discard and leave',
-                                                  id: 'Buang dan keluar',
-                                                ),
-                                              ),
-                                            ),
-                                          ],
+                  actions:
+                      compact
+                          ? [
+                            SizedBox(
+                              width: media.size.width,
+                              child: Row(
+                                children: [
+                                  for (final action in actions)
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 2,
                                         ),
-                                  );
-                                  if (discard == true &&
-                                      mounted &&
-                                      dialogContext.mounted) {
-                                    Navigator.of(dialogContext).pop();
-                                    Navigator.of(pageContext).maybePop();
-                                  }
-                                },
-                        child: Text(
-                          _text(
-                            zh: '放棄結果',
-                            en: 'Discard result',
-                            id: 'Buang hasil',
-                          ),
-                        ),
-                      ),
-                    TextButton(
-                      key: const ValueKey('alertness-retest'),
-                      onPressed: saving ? null : () => save(retest: true),
-                      style: TextButton.styleFrom(
-                        foregroundColor: _primaryColor,
-                        textStyle: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      child: Text(l10n.alertnessRetest),
-                    ),
-                    ElevatedButton(
-                      key: const ValueKey('alertness-save-result'),
-                      onPressed: saving ? null : () => save(retest: false),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _primaryColor,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: Text(
-                        saving ? l10n.saving : l10n.alertnessDoneClose,
-                      ),
-                    ),
-                  ],
+                                        child: action,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ]
+                          : actions,
                 ),
               );
             },
@@ -693,7 +873,8 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
     );
   }
 
-  Future<void> _sendAverageReactionTime(
+  // True only when storage was confirmed independently of a failed calculation.
+  Future<bool> _sendAverageReactionTime(
     double avgTime,
     int? kssLevel,
     int lapses,
@@ -701,15 +882,20 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
   ) async {
     final l10n = AppLocalizations.of(context)!;
     final url = Uri.parse('$baseUrl/users_pvt/');
-    final body = jsonEncode({
+    final measurement = <String, dynamic>{
       'user_id': widget.userId,
+      if (_isPvtB) ...{
+        'valid_responses': _reactionTimes.length,
+        'interrupted': _interrupted,
+      },
       'mean_rt': avgTime,
       'lapses': lapses,
       'false_starts': falseStarts,
       'kss_level': kssLevel,
       'device': _deviceLabel,
       'test_at': _completedAt!.toIso8601String(),
-    });
+    };
+    final body = jsonEncode(measurement);
     final headers = {'Content-Type': 'application/json'};
     applyWebTunnelHeaders(headers);
     final res = await (widget.client?.post(
@@ -720,26 +906,64 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
             http.post(url, headers: headers, body: body))
         .timeout(_requestTimeout);
 
-    if (res.statusCode != 200 && res.statusCode != 201) {
-      throw _formatSubmitError(res, l10n);
+    final recovered =
+        res.statusCode == 500 &&
+        _isPvtB &&
+        await _verifySavedTest(url, measurement);
+    if (!recovered && res.statusCode != 200 && res.statusCode != 201) {
+      if (_isPvtB && (res.statusCode == 400 || res.statusCode == 422)) {
+        throw _PvtResultRejected();
+      }
+      throw l10n.settingsServerUnavailable;
     }
     await invalidateFutureRecommendations(userId: widget.userId);
+    return recovered;
   }
 
-  String _formatSubmitError(http.Response res, AppLocalizations l10n) {
-    final body = res.body.trim();
-    if (res.statusCode == 503 ||
-        body.contains('<!DOCTYPE html') ||
-        body.contains('<html') ||
-        body.contains('Service Suspended')) {
-      return l10n.settingsServerUnavailable;
+  Future<bool> _verifySavedTest(
+    Uri endpoint,
+    Map<String, dynamic> expected,
+  ) async {
+    // The server can fail after committing a measurement. Never infer success
+    // just because another test exists on the same day.
+    try {
+      final url = endpoint.replace(
+        queryParameters: {'user_id': expected['user_id']},
+      );
+      final response = await (widget.client?.get(url) ?? http.get(url)).timeout(
+        const Duration(seconds: 12),
+      );
+      if (response.statusCode != 200) return false;
+      final rows = jsonDecode(response.body);
+      final instant = DateTime.parse(expected['test_at']);
+      const fields = [
+        'user_id',
+        'device',
+        'lapses',
+        'false_starts',
+        'kss_level',
+      ];
+      return rows is List &&
+          rows.whereType<Map>().any((row) {
+            final time = DateTime.tryParse(row['test_at']?.toString() ?? '');
+            final mean = row['mean_rt'];
+            return time != null &&
+                time.isUtc &&
+                time.isAtSameMomentAs(instant) &&
+                mean is num &&
+                (mean - (expected['mean_rt'] as num)).abs() < 0.0001 &&
+                fields.every(
+                  (key) => row.containsKey(key) && row[key] == expected[key],
+                );
+          });
+    } catch (_) {
+      return false;
     }
-
-    return '${l10n.alertnessSubmitFailedStatus} ${res.statusCode}';
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _cancelAllTimers();
     super.dispose();
   }
@@ -747,6 +971,15 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    if (_isPvtB && !_testStarted) {
+      return PvtTestGuide(
+        key: ValueKey(widget.userId),
+        userId: widget.userId,
+        resumeAtReady: _hasCompleted,
+        interrupted: _interrupted,
+        onStart: _startTest,
+      );
+    }
     final pageTitle =
         _isPvtB ? l10n.pvtbAlertnessTest : l10n.briefAlertnessTest;
     final showIntro =
@@ -771,99 +1004,155 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
         elevation: 0,
         iconTheme: IconThemeData(color: _primaryColor),
       ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            24,
-            24,
-            MediaQuery.of(context).viewPadding.bottom + 32,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (showIntro)
-                _buildIntroCard(l10n)
-              else
-                Text(
-                  _resultMessage.isEmpty
-                      ? l10n.alertnessTapToStart
-                      : _resultMessage,
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: _isError ? _errorColor : _primaryColor,
+      body:
+          _isPvtB
+              ? _buildRunningPvt(l10n)
+              : Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    24,
+                    24,
+                    MediaQuery.of(context).viewPadding.bottom + 32,
                   ),
-                  textAlign: TextAlign.center,
-                ),
-              if (_isPvtB && _testStarted) ...[
-                const SizedBox(height: 20),
-                _buildProgressCard(l10n),
-              ],
-              const SizedBox(height: 40),
-              Listener(
-                key: const ValueKey('alertness-response-target'),
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (event) {
-                  final wasReleased = _pressedPointers.isEmpty;
-                  _pressedPointers.add(event.pointer);
-                  if (wasReleased) _boxTapped();
-                },
-                onPointerUp: (event) => _pressedPointers.remove(event.pointer),
-                onPointerCancel:
-                    (event) => _pressedPointers.remove(event.pointer),
-                child: Container(
-                  width: 300,
-                  height: 300,
-                  decoration: BoxDecoration(
-                    color: _boxColor,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _boxColor.withValues(alpha: 0.4),
-                        blurRadius: 20,
-                        offset: const Offset(0, 10),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (showIntro)
+                        _buildIntroCard(l10n)
+                      else
+                        Text(
+                          _resultMessage.isEmpty
+                              ? l10n.alertnessTapToStart
+                              : _resultMessage,
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.bold,
+                            color: _isError ? _errorColor : _primaryColor,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      const SizedBox(height: 40),
+                      _buildResponseTarget(l10n),
+                      const SizedBox(height: 40),
+                      ElevatedButton(
+                        key: const ValueKey('alertness-start'),
+                        onPressed: !_testStarted ? _startTest : null,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _primaryColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 50,
+                            vertical: 18,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        child: Text(l10n.startTest),
                       ),
                     ],
                   ),
-                  alignment: Alignment.center,
-                  child: _buildBoxContent(l10n),
                 ),
               ),
-              const SizedBox(height: 40),
-              ElevatedButton(
-                key: const ValueKey('alertness-start'),
-                onPressed: !_testStarted ? _startTest : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _primaryColor,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 50,
-                    vertical: 18,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+    );
+  }
+
+  Widget _buildResponseTarget(AppLocalizations l10n) {
+    return Listener(
+      key: const ValueKey('alertness-response-target'),
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (event) {
+        final wasReleased = _pressedPointers.isEmpty;
+        _pressedPointers.add(event.pointer);
+        if (wasReleased) _boxTapped();
+      },
+      onPointerUp: (event) => _pressedPointers.remove(event.pointer),
+      onPointerCancel: (event) => _pressedPointers.remove(event.pointer),
+      child: Container(
+        width: 300,
+        height: 300,
+        decoration: BoxDecoration(
+          color: _boxColor,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: _boxColor.withValues(alpha: 0.4),
+              blurRadius: 20,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child:
+            _isPvtB && _testStarted
+                ? FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: _buildBoxContent(l10n),
+                )
+                : _buildBoxContent(l10n),
+      ),
+    );
+  }
+
+  Widget _buildRunningPvt(AppLocalizations l10n) {
+    return SafeArea(
+      minimum: const EdgeInsets.all(12),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final landscape = bounds.maxWidth > bounds.maxHeight;
+          // A changing prompt must never move the target or require scrolling.
+          Widget fit(Widget child) => LayoutBuilder(
+            builder:
+                (context, space) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: SizedBox(
+                    width: min(space.maxWidth, 480.0),
+                    child: child,
                   ),
                 ),
-                child: Text(l10n.startTest),
+          );
+          final status = Column(
+            children: [
+              Expanded(
+                child: fit(
+                  Text(
+                    _resultMessage,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: _isError ? _errorColor : _primaryColor,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Expanded(child: fit(_buildProgressCard(l10n))),
+            ],
+          );
+          return Flex(
+            direction: landscape ? Axis.horizontal : Axis.vertical,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: landscape ? 5 : 4, child: status),
+              const SizedBox(width: 12, height: 12),
+              Expanded(
+                flex: landscape ? 5 : 6,
+                child: Center(child: _buildResponseTarget(l10n)),
               ),
             ],
-          ),
-        ),
+          );
+        },
       ),
     );
   }
 
   Widget _buildIntroCard(AppLocalizations l10n) {
-    final introTitle =
-        _isPvtB ? l10n.pvtbAlertnessIntroTitle : l10n.alertnessIntroTitle;
-    final introBody =
-        _isPvtB ? l10n.pvtbAlertnessIntroBody : l10n.alertnessIntroBody;
-
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -887,7 +1176,7 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  introTitle,
+                  l10n.alertnessIntroTitle,
                   style: TextStyle(
                     color: _primaryColor,
                     fontSize: 22,
@@ -899,7 +1188,7 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
           ),
           const SizedBox(height: 14),
           Text(
-            introBody,
+            l10n.alertnessIntroBody,
             style: TextStyle(
               color: _primaryColor.withValues(alpha: 0.82),
               fontSize: 16,
@@ -915,6 +1204,7 @@ class _AlertnessTestPageState extends State<AlertnessTestPage> {
     if (_isPvtB) {
       return [
         _buildResultStat(l10n.alertnessCompletedTrials, '$_currentTrial'),
+        Text(l10n.studyPvtResult),
         _buildResultStat(l10n.alertnessLapses, '$_lapses'),
         _buildResultStat(l10n.alertnessFalseStarts, '$_falseStarts'),
       ];

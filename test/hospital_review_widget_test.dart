@@ -43,7 +43,11 @@ HomeSnapshot fixture() {
       },
     ],
     wakes: [
-      {'is_active': true},
+      {
+        'is_active': true,
+        'target_start_time': taipeiInputToUtcIso('${dayKey(today)} 16:00'),
+        'target_end_time': taipeiInputToUtcIso('${dayKey(today)} 18:00'),
+      },
     ],
     intakes: [
       {
@@ -177,11 +181,21 @@ void main() {
             tester,
             'recommendations-$language-${width.toInt()}',
           );
-          final selectedDay = taipeiDateOnly(
-            taipeiNow(),
-          ).subtract(const Duration(days: 1));
+          final today = taipeiDateOnly(taipeiNow());
+          final selectedDay = today.add(Duration(days: today.day == 1 ? 1 : -1));
           await tester.drag(find.byType(ListView).first, const Offset(0, 900));
           await tester.pumpAndSettle();
+          final month = find.text(
+            AppLocalizations.of(
+              tester.element(find.byType(HomePage)),
+            )!.calendarMonth,
+          );
+          if (month.evaluate().isNotEmpty) {
+            await tester.ensureVisible(month);
+            await tester.pumpAndSettle();
+            await tester.tap(month);
+            await tester.pumpAndSettle();
+          }
           // Day numbers can also appear in the previous/next month's cells.
           final day =
               find
@@ -192,14 +206,30 @@ void main() {
                             dayKey(selectedDay),
                   )
                   .first;
-          await tester.ensureVisible(day);
+          // Scrolling every ancestor also pages the calendar into next month
+          // when the target day is in the right half of the week.
+          final list = find.byType(ListView).first;
+          final dy = tester.getCenter(list).dy - tester.getCenter(day).dy;
+          await tester.drag(list, Offset(0, dy));
           await tester.pumpAndSettle();
           expect(day.hitTestable(), findsOneWidget);
           await tester.tap(day);
           await tester.pumpAndSettle();
-          expect(find.byType(BottomSheet), findsOneWidget);
+          expect(find.byType(BottomSheet), findsNothing);
+          expect(find.text('18:00 · 75 mg'), findsNothing);
+          expect(
+            find.text(dayKey(selectedDay).replaceAll('-', '/')),
+            findsOneWidget,
+          );
+          expect(repo.loads, 1);
           final l10n =
               AppLocalizations.of(tester.element(find.byType(HomePage)))!;
+          final addRecord = find.text(l10n.addRecord);
+          await tester.ensureVisible(addRecord);
+          await tester.pumpAndSettle();
+          await tester.tap(addRecord);
+          await tester.pumpAndSettle();
+          expect(find.byType(BottomSheet), findsOneWidget);
           await tester.tap(find.text(l10n.addCaffeineRecord));
           await tester.pumpAndSettle();
           final log = tester.widget<CaffeineLogPage>(
@@ -232,11 +262,19 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text(reviewText('firstSteps', language)), findsOneWidget);
+        final l = AppLocalizations.of(tester.element(find.byType(HomePage)))!;
+        expect(find.text(reviewText('firstSteps', language)), findsNothing);
+        final header = find.text(l.checklistComplete);
+        expect(header, findsOneWidget);
+        expect(find.byIcon(Icons.check_circle), findsNothing);
+        await tester.ensureVisible(header);
+        await tester.pumpAndSettle();
+        await tester.tap(header);
+        await tester.pumpAndSettle();
         expect(find.byIcon(Icons.check_circle), findsNWidgets(4));
         await tester.tap(find.byIcon(Icons.close));
         await tester.pumpAndSettle();
-        expect(find.text(reviewText('firstSteps', language)), findsNothing);
+        expect(header, findsNothing);
         expect(
           (await SharedPreferences.getInstance()).getBool(
             'home_guide_seen_owner',
@@ -322,6 +360,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await screenshot(tester, 'drinks-$language-320');
+        await tester.tap(find.byKey(const ValueKey('cup-catalog')));
+        await tester.pumpAndSettle();
         final log = find.byKey(ValueKey('drink-log-${match.item.id}'));
         await tester.scrollUntilVisible(log, 150, maxScrolls: 30);
         await tester.pumpAndSettle();

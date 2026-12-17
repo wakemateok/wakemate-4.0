@@ -25,6 +25,14 @@ class _ScriptedLineService extends LineReminderService {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('a LINE-only return URL is consumed once and keeps the app route', () {
+    final uri = Uri.parse('https://example.org/?line_bind=linked#/home');
+    final cleaned = withoutLineBindResult(uri);
+    expect(lineBindResult(cleaned), isNull);
+    expect(cleaned.fragment, '/home');
+    expect(withoutLineBindResult(cleaned), cleaned);
+  });
+
   test('return query opens the notification center without keeping the parameter', () {
     final uri = Uri.parse(
       'https://wakemate.wakemateok.workers.dev/?line_bind=cancelled&keep=1',

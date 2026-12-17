@@ -1,5 +1,31 @@
 import 'package:my_app/data/ntu_hospital_caffeine_catalog.dart';
 
+String catalogSourceName(CaffeineCatalogItem item, String language) {
+  if (language.startsWith('zh')) return item.sourceName;
+  if (language.startsWith('id')) {
+    if (item.brand == 'CITY CAFE') {
+      return 'Tabel resmi kafein, kalori, dan gula CITY CAFE 2026/07/08';
+    }
+    if (item.brand == "Let’s Café") {
+      return 'Panduan label minuman racikan Let’s Café FamilyMart 2026/06/10';
+    }
+    if (item.brand == 'Starbucks') {
+      return 'Tabel nutrisi minuman Starbucks Taiwan 2026/07/01';
+    }
+  } else {
+    if (item.brand == 'CITY CAFE') {
+      return 'CITY CAFE official caffeine, calorie, and sugar table 2026/07/08';
+    }
+    if (item.brand == "Let’s Café") {
+      return 'FamilyMart Let’s Café prepared drink labeling manual 2026/06/10';
+    }
+    if (item.brand == 'Starbucks') {
+      return 'Starbucks Taiwan drink nutrition table 2026/07/01';
+    }
+  }
+  return item.sourceName;
+}
+
 String catalogProductName(CaffeineCatalogItem item, String language) {
   if (language.startsWith('zh')) return item.productName;
 

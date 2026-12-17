@@ -85,21 +85,20 @@ void main() {
   );
 
   test(
-    'mailto preserves Unicode and punctuation without injecting recipient fields',
+    'feedback payload preserves user text and excludes the recipient and account identifiers',
     () {
       const draft = FeedbackDraft(
         description: ' 中文 & + ? #\nTidak bisa masuk ',
         subject: '卡住\r\nBcc: other@example.com',
         language: 'zh',
       );
-      final uri = draft.mailUri;
-      expect(uri.scheme, 'mailto');
-      expect(uri.path, 'wakemateok@gmail.com');
-      expect(uri.queryParameters.keys, unorderedEquals(['subject', 'body']));
-      expect(uri.queryParameters['body'], draft.emailBody);
-      expect(uri.queryParameters['subject'], isNot(contains('\n')));
-      expect(uri.toString(), contains('%20'));
-      expect(uri.toString(), isNot(contains('+')));
+      expect(
+        draft.payload.keys,
+        unorderedEquals(['category', 'subject', 'description', 'version']),
+      );
+      expect(draft.payload['description'], draft.description.trim());
+      expect(draft.payload['subject'], draft.subject);
+      expect(draft.payload['version'], contains(AppRelease.label));
       expect(draft.emailBody, contains(AppRelease.label));
       expect(draft.emailBody, isNot(contains('user_id')));
       expect(draft.emailBody, isNot(contains('access_token')));
@@ -183,12 +182,12 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         addTearDown(tester.view.resetViewInsets);
-        Uri? opened;
+        FeedbackDraft? opened;
         String? copied;
         await tester.pumpWidget(
           qa.app(
             FeedbackPage(
-              openEmail: (uri) async {
+              submit: (uri) async {
                 opened = uri;
                 return true;
               },
@@ -200,7 +199,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final send = find.byKey(const ValueKey('feedback-open-mail'));
+        final send = find.byKey(const ValueKey('feedback-send'));
         await tester.ensureVisible(send);
         await tester.tap(send);
         await tester.pumpAndSettle();
@@ -211,11 +210,11 @@ void main() {
         await tester.ensureVisible(send);
         await tester.tap(send);
         await tester.pumpAndSettle();
-        expect(opened!.path, 'wakemateok@gmail.com');
+        expect(opened!.description, contains('測試內容 + &'));
         final status = find.byKey(const ValueKey('feedback-status'));
         await tester.ensureVisible(status);
         await tester.pumpAndSettle();
-        expect(find.text(feedbackText('mailOpened', language)), findsOneWidget);
+        expect(find.text(feedbackText('accepted', language)), findsOneWidget);
         expect(tester.getBottomRight(status).dy, lessThanOrEqualTo(352));
         await qa.screenshot(tester, 'feedback-$language-20261026');
         final copy = find.byKey(const ValueKey('feedback-copy'));
@@ -230,43 +229,47 @@ void main() {
   }
 
   for (final throws in [false, true]) {
-    testWidgets('missing mail app offers a copy fallback (throw=$throws)', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        qa.app(
-          FeedbackPage(
-            openEmail: (_) async {
-              if (throws) throw PlatformException(code: 'no_activity');
-              return false;
-            },
-            copyReport: (_) async {},
+    testWidgets(
+      'unconfirmed delivery retains the report and copy fallback (throw=$throws)',
+      (tester) async {
+        await tester.pumpWidget(
+          qa.app(
+            FeedbackPage(
+              submit: (_) async {
+                if (throws) throw PlatformException(code: 'no_activity');
+                return false;
+              },
+              copyReport: (_) async {},
+            ),
+            const Locale('en'),
           ),
-          const Locale('en'),
-        ),
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('feedback-description')),
-        'A problem',
-      );
-      final button = find.byKey(const ValueKey('feedback-open-mail'));
-      await tester.ensureVisible(button);
-      await tester.tap(button);
-      await tester.pumpAndSettle();
-      expect(find.text(feedbackText('mailUnavailable', 'en')), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('feedback-description')),
+          'A problem',
+        );
+        final button = find.byKey(const ValueKey('feedback-send'));
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(feedbackText('sendUnavailable', 'en')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets(
-    'opening email cannot be submitted repeatedly while a launcher is pending',
+    'a report cannot be submitted repeatedly while a launcher is pending',
     (tester) async {
       var calls = 0;
       final gate = Completer<bool>();
       await tester.pumpWidget(
         qa.app(
           FeedbackPage(
-            openEmail: (_) {
+            submit: (_) {
               calls++;
               return gate.future;
             },
@@ -278,7 +281,7 @@ void main() {
         find.byKey(const ValueKey('feedback-description')),
         'A problem',
       );
-      final button = find.byKey(const ValueKey('feedback-open-mail'));
+      final button = find.byKey(const ValueKey('feedback-send'));
       await tester.ensureVisible(button);
       await tester.tap(button);
       await tester.tap(button);
@@ -318,14 +321,14 @@ void main() {
   );
 
   testWidgets(
-    'version opt-out is honored by both mail and copy; copy failure is explicit',
+    'version opt-out is honored by both submission and copy; copy failure is explicit',
     (tester) async {
-      Uri? opened;
+      FeedbackDraft? opened;
       String? copied;
       await tester.pumpWidget(
         qa.app(
           FeedbackPage(
-            openEmail: (uri) async {
+            submit: (uri) async {
               opened = uri;
               return true;
             },
@@ -346,12 +349,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(version);
       await tester.pumpAndSettle();
-      final mail = find.byKey(const ValueKey('feedback-open-mail'));
+      final mail = find.byKey(const ValueKey('feedback-send'));
       await tester.ensureVisible(mail);
       await tester.pumpAndSettle();
       await tester.tap(mail);
       await tester.pumpAndSettle();
-      expect(opened!.queryParameters['body'], isNot(contains('Version:')));
+      expect(opened!.payload.containsKey('version'), isFalse);
       final copy = find.byKey(const ValueKey('feedback-copy'));
       await tester.ensureVisible(copy);
       await tester.pumpAndSettle();

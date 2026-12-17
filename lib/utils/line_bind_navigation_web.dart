@@ -32,7 +32,7 @@ void clearLineBindQuery() {
   final replace = (history as JSObject)['replaceState'];
   if (replace == null || !replace.isA<JSFunction>()) return;
   (replace as JSFunction).callAsFunction(
-    history as JSObject,
+    history,
     null,
     ''.toJS,
     cleaned.toString().toJS,

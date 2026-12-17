@@ -17,7 +17,8 @@ String? lineBindResult(Uri uri) {
 
 Uri withoutLineBindResult(Uri uri) {
   if (!uri.queryParameters.containsKey(lineBindQuery)) return uri;
-  final params = Map<String, String>.from(uri.queryParameters)
+  final params = Map<String, List<String>>.from(uri.queryParametersAll)
     ..remove(lineBindQuery);
-  return uri.replace(queryParameters: params.isEmpty ? null : params);
+  // Passing null to replace would keep the original LINE callback query.
+  return uri.replace(queryParameters: params);
 }

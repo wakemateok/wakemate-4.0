@@ -2,6 +2,9 @@ package com.example.my_app
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -10,6 +13,54 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var networkObserver: ConnectivityManager.NetworkCallback? = null
+
+    override fun onStart() {
+        super.onStart()
+        val engine = flutterEngine ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !packageName.endsWith(".pvtb")) return
+        val channel = MethodChannel(engine.dartExecutor.binaryMessenger, "wakemate/network")
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private var online: Network? = null
+
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    online = null
+                } else if (online != network) {
+                    online = network
+                    runOnUiThread {
+                        if (networkObserver === this) channel.invokeMethod("online", null)
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                if (online == network) online = null
+            }
+        }
+        try {
+            val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+            networkObserver = callback
+            manager.registerDefaultNetworkCallback(callback)
+        } catch (_: RuntimeException) {
+            // Flutter also retries on resume and on a capped backoff timer.
+            networkObserver = null
+        }
+    }
+
+    override fun onStop() {
+        val callback = networkObserver
+        networkObserver = null
+        if (callback != null) {
+            try {
+                val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+                manager.unregisterNetworkCallback(callback)
+            } catch (_: RuntimeException) {
+                // Some devices already remove the callback when the activity stops.
+            }
+        }
+        super.onStop()
+    }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "wakemate/notification_settings")

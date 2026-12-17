@@ -1,10 +1,12 @@
-import 'dart:convert';
+import 'package:my_app/api/intake_draft.dart';
+import 'package:my_app/widgets/record_styles.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 
 import 'package:flutter/material.dart';
+import 'package:my_app/config/app_release.dart';
 import 'package:my_app/utils/catalog_labels.dart';
 import 'package:my_app/utils/review_text.dart';
 import 'package:my_app/widgets/taipei_datetime_picker.dart';
-import 'package:my_app/api/api_config.dart';
 import 'package:my_app/api/authenticated_http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:my_app/api/taipei_time.dart';
@@ -12,6 +14,8 @@ import 'package:my_app/gen_l10n/app_localizations.dart';
 import 'package:my_app/services/recommendation_invalidation.dart';
 
 import '../data/ntu_hospital_caffeine_catalog.dart';
+import '../data/coffee_sticks.dart';
+import '../utils/coffee_stick_labels.dart';
 
 enum _CaffeineEntryMode { catalog, estimator }
 
@@ -64,6 +68,7 @@ class CaffeineLogPage extends StatefulWidget {
   final String? initialCatalogId;
   final double initialPortion;
   final DateTime? initialTimestamp;
+  final CoffeeStick? initialStick;
 
   const CaffeineLogPage({
     super.key,
@@ -73,6 +78,7 @@ class CaffeineLogPage extends StatefulWidget {
     this.initialCatalogId,
     this.initialPortion = 1,
     this.initialTimestamp,
+    this.initialStick,
   });
 
   @override
@@ -81,11 +87,17 @@ class CaffeineLogPage extends StatefulWidget {
 
 class _CaffeineLogPageState extends State<CaffeineLogPage> {
   bool _isSaving = false;
+  String? _saveError;
+  IntakeDraft _draft = IntakeDraft();
+  bool _restoring = false;
+  bool _resumedDraft = false;
+  bool _restoreFailed = false;
+  bool _showingValidation = false;
+
   final TextEditingController caffeineController = TextEditingController();
   final TextEditingController drinkNameController = TextEditingController();
   final TextEditingController takingTimeController = TextEditingController();
 
-  final String baseUrl = ApiConfig.baseUrl;
   static const int _maxSingleCaffeineMg = 500;
 
   static const List<_DrinkType> _drinkTypes = [
@@ -180,10 +192,21 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
   String _selectedCatalogBrand = ntuHospitalCaffeineCatalog.first.brand;
   String _selectedCatalogId = ntuHospitalCaffeineCatalog.first.id;
   double _catalogPortion = 1;
+  static const _stickGroup = '__coffee_sticks__';
+  CoffeeStick _stick = coffeeSticks.first;
+  final _quantity = TextEditingController();
+  bool get _loggingStick =>
+      _entryMode == _CaffeineEntryMode.catalog &&
+      _selectedCatalogBrand == _stickGroup;
+  double? get _actualSticks => CoffeeStick.parseActual(_quantity.text);
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialStick != null) {
+      _stick = widget.initialStick!;
+      _selectedCatalogBrand = _stickGroup;
+    }
     final now = widget.initialTimestamp ?? taipeiNow();
     if (widget.initialCatalogId != null) {
       for (final item in ntuHospitalCaffeineCatalog) {
@@ -206,11 +229,36 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
       'yyyy-MM-dd HH:mm',
     ).format(initialTime);
     _syncEstimatedAmountToController();
+    for (final controller in [
+      _quantity,
+      takingTimeController,
+      caffeineController,
+      drinkNameController,
+    ]) {
+      controller.addListener(_dismissValidation);
+    }
+    if (AppRelease.protocol == 'pvtb') _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    _restoring = true;
+    try {
+      final draft = await IntakeDraft.open(widget.userId);
+      if (!mounted) return;
+      _draft = draft;
+      _resumedDraft = draft.latest != null;
+      _restoreFailed = false;
+    } catch (_) {
+      _restoreFailed = true;
+    } finally {
+      if (mounted) setState(() => _restoring = false);
+    }
   }
 
   @override
   void dispose() {
     caffeineController.dispose();
+    _quantity.dispose();
     drinkNameController.dispose();
     takingTimeController.dispose();
     super.dispose();
@@ -249,7 +297,7 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
       return 'Jumlah kafein per catatan harus 1-$_maxSingleCaffeineMg mg. Jika memang lebih tinggi, pisahkan menjadi beberapa catatan atau periksa kembali input.';
     }
     if (_isZh) {
-      return '單筆咖啡因含量需介於 1-$_maxSingleCaffeineMg mg；若真的超過，請拆成多筆或確認是否輸入錯誤。';
+      return '每筆限 1 到 $_maxSingleCaffeineMg mg。請看看份量或數字有沒有填錯。';
     }
     return 'Caffeine amount must be 1-$_maxSingleCaffeineMg mg per entry. If it is higher, split it into multiple records or check the input.';
   }
@@ -263,31 +311,8 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
     return '${_localizedCatalogProductName(item)} ${_localizedCatalogSizeLabel(item)}';
   }
 
-  String _localizedCatalogSourceName(CaffeineCatalogItem item) {
-    if (_isZh) return item.sourceName;
-    if (_isId) {
-      if (item.brand == 'CITY CAFE') {
-        return 'Tabel resmi kafein, kalori, dan gula CITY CAFE 2026/07/08';
-      }
-      if (item.brand == "Let’s Café") {
-        return 'Panduan label minuman racikan Let’s Café FamilyMart 2026/06/10';
-      }
-      if (item.brand == 'Starbucks') {
-        return 'Tabel nutrisi minuman Starbucks Taiwan 2026/07/01';
-      }
-    } else {
-      if (item.brand == 'CITY CAFE') {
-        return 'CITY CAFE official caffeine, calorie, and sugar table 2026/07/08';
-      }
-      if (item.brand == "Let’s Café") {
-        return 'FamilyMart Let’s Café prepared drink labeling manual 2026/06/10';
-      }
-      if (item.brand == 'Starbucks') {
-        return 'Starbucks Taiwan drink nutrition table 2026/07/01';
-      }
-    }
-    return item.sourceName;
-  }
+  String _localizedCatalogSourceName(CaffeineCatalogItem item) =>
+      catalogSourceName(item, _languageCode);
 
   String _localizedCatalogLocationHint(CaffeineCatalogItem item) {
     if (_isZh) return item.locationHint;
@@ -385,6 +410,11 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
   }
 
   int get _estimatedCaffeineAmount {
+    if (_loggingStick) {
+      final raw = (_actualSticks ?? 0) * _stick.mg;
+      if (raw > _maxSingleCaffeineMg) return _maxSingleCaffeineMg + 1;
+      return raw.round();
+    }
     if (_entryMode == _CaffeineEntryMode.catalog) {
       return (_selectedCatalogItem.caffeineMg * _catalogPortion).round();
     }
@@ -421,6 +451,9 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
 
   String get _drinkNameForSubmit {
     final l10n = AppLocalizations.of(context)!;
+    if (_loggingStick) {
+      return stickLogLabel(_stick, _actualSticks ?? 0, l10n);
+    }
     if (_entryMode == _CaffeineEntryMode.catalog) {
       final item = _selectedCatalogItem;
       final estimateTag = item.isEstimate ? ' (${l10n.manualEstimate})' : '';
@@ -452,8 +485,16 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
     }
   }
 
+  void _dismissValidation() {
+    if (!_showingValidation || !mounted) return;
+    _showingValidation = false;
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+  }
+
   void _showSnackBar(String message, {Color color = Colors.red}) {
     if (!mounted) return;
+    _dismissValidation();
+    _showingValidation = color == Colors.red;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
@@ -495,12 +536,206 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
 
   String formatToISO8601(String time) => taipeiInputToUtcIso(time);
 
+  String _pendingText(String zh, String en, String id) =>
+      _isZh
+          ? zh
+          : _isId
+          ? id
+          : en;
+
+  String _pendingDescription(Map<String, dynamic> drink) {
+    final time = DateTime.parse(
+      drink['taking_timestamp'],
+    ).toUtc().add(taipeiUtcOffset);
+    final name = drink['drink_name'] as String;
+    final label =
+        localizedStickHistory(name, AppLocalizations.of(context)!) ?? name;
+    return "${DateFormat('yyyy-MM-dd HH:mm').format(time)}\n$label · ${drink['caffeine_amount']} mg";
+  }
+
+  String get _newDrinkLabel =>
+      _pendingText('另記一杯', 'New drink', 'Minuman baru');
+
+  Widget _pendingNotice(AppLocalizations l10n) {
+    final previous = _draft.latest!;
+    final choices = [_draft, ..._draft.otherPending];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _pendingText(
+              '還沒確認是否存好',
+              'Save not confirmed',
+              'Penyimpanan belum dikonfirmasi',
+            ),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          if (choices.length == 1)
+            Text(_pendingDescription(previous))
+          else
+            DropdownButton<IntakeDraft>(
+              key: const ValueKey('intake-pending-drinks'),
+              value: _draft,
+              isExpanded: true,
+              itemHeight: null,
+              items: [
+                for (final draft in choices)
+                  DropdownMenuItem(
+                    value: draft,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(_pendingDescription(draft.latest!)),
+                    ),
+                  ),
+              ],
+              onChanged:
+                  _isSaving
+                      ? null
+                      : (draft) {
+                        if (draft == null) return;
+                        setState(() {
+                          _draft = draft;
+                          _saveError = null;
+                        });
+                      },
+            ),
+          Wrap(
+            spacing: 12,
+            children: [
+              FilledButton(
+                key: const ValueKey('intake-retry-previous'),
+                onPressed: _isSaving ? null : () => _saveDrink(previous),
+                child: Text(l10n.retry),
+              ),
+              TextButton(
+                key: const ValueKey('intake-new-drink'),
+                onPressed:
+                    _isSaving
+                        ? null
+                        : () => setState(() {
+                          _draft = _draft.startAnother();
+                          _resumedDraft = false;
+                          _saveError = null;
+                        }),
+                child: Text(_newDrinkLabel),
+              ),
+            ],
+          ),
+          const Divider(),
+        ],
+      ),
+    );
+  }
+
+  Future<bool?> _chooseDrink() => showDialog<bool>(
+    context: context,
+    builder:
+        (dialogContext) => AlertDialog(
+          scrollable: true,
+          title: Text(
+            _pendingText(
+              '這是同一杯嗎？',
+              'Is this the same drink?',
+              'Ini minuman yang sama?',
+            ),
+          ),
+          content: Text(_pendingDescription(_draft.latest!)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(AppLocalizations.of(context)!.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(_newDrinkLabel),
+            ),
+            FilledButton(
+              key: const ValueKey('intake-correct-previous'),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(
+                _pendingText(
+                  '修正上一筆',
+                  'Correct previous drink',
+                  'Perbaiki catatan sebelumnya',
+                ),
+              ),
+            ),
+          ],
+        ),
+  );
+
+  Future<bool?> _chooseRevision(Map<String, dynamic> saved) => showDialog<bool>(
+    context: context,
+    builder:
+        (dialogContext) => AlertDialog(
+          scrollable: true,
+          title: Text(
+            _pendingText(
+              '這杯有兩個版本',
+              'Two versions of this drink',
+              'Ada dua versi catatan ini',
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _pendingText('雲端紀錄', 'Saved online', 'Tersimpan di server'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              Text(_pendingDescription(saved)),
+              const SizedBox(height: 16),
+              Text(
+                _pendingText('這次輸入', 'Your changes', 'Perubahan kamu'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              Text(_pendingDescription(_draft.latest!)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(_pendingText('稍後處理', 'Decide later', 'Nanti saja')),
+            ),
+            TextButton(
+              key: const ValueKey('intake-keep-server'),
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(
+                _pendingText(
+                  '保留雲端紀錄',
+                  'Keep saved version',
+                  'Pertahankan versi server',
+                ),
+              ),
+            ),
+            OutlinedButton(
+              key: const ValueKey('intake-apply-phone'),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(
+                _pendingText(
+                  '套用這次輸入',
+                  'Apply my changes',
+                  'Terapkan perubahan saya',
+                ),
+              ),
+            ),
+          ],
+        ),
+  );
+
   Future<void> _submitData() async {
-    if (_isSaving) return;
+    if (_isSaving || _restoring || _restoreFailed) return;
     final l10n = AppLocalizations.of(context)!;
     final takingTime = takingTimeController.text.trim();
     final caffeineAmount = _estimatedCaffeineAmount;
     final drinkName = _drinkNameForSubmit;
+    if (_loggingStick && _actualSticks == null) {
+      _showSnackBar(l10n.stickAmountError);
+      return;
+    }
 
     if (takingTime.isEmpty) {
       _showSnackBar(l10n.enterDrinkingTime);
@@ -508,7 +743,11 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
     }
 
     try {
-      parseTaipeiInput(takingTime);
+      final at = parseTaipeiInput(takingTime);
+      if (AppRelease.protocol == 'pvtb' && isFutureTaipeiMinute(at)) {
+        _showSnackBar(l10n.studyFutureIntake);
+        return;
+      }
     } catch (_) {
       _showSnackBar(l10n.invalidDateTimeFormat);
       return;
@@ -524,21 +763,44 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
       return;
     }
 
-    setState(() => _isSaving = true);
+    await _saveDrink({
+      'user_id': widget.userId,
+      'caffeine_amount': caffeineAmount,
+      'drink_name': drinkName,
+      'taking_timestamp': formatToISO8601(takingTime),
+    });
+  }
+
+  Future<void> _saveDrink(Map<String, dynamic> values) async {
+    if (_isSaving) return;
+    final l10n = AppLocalizations.of(context)!;
+    setState(() {
+      _isSaving = true;
+      _saveError = null;
+    });
     final client = widget.client ?? http.authenticatedClient();
     try {
-      final response = await client
-          .post(
-            Uri.parse('$baseUrl/users_intake/'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'user_id': widget.userId,
-              'caffeine_amount': caffeineAmount,
-              'drink_name': drinkName,
-              'taking_timestamp': formatToISO8601(takingTime),
-            }),
-          )
-          .timeout(const Duration(seconds: 20));
+      if (_resumedDraft && !_draft.matches(values)) {
+        final sameDrink = await _chooseDrink();
+        if (!mounted || sameDrink == null) return;
+        if (!sameDrink) {
+          _draft = _draft.startAnother();
+          _resumedDraft = false;
+        }
+      }
+      if (!mounted) return;
+      var response = await _draft.save(client, values);
+      final conflict = _draft.conflictRow;
+      if (response.statusCode == 409 && conflict != null && mounted) {
+        final usePhone = await _chooseRevision(conflict);
+        if (usePhone != null && mounted) {
+          response = await _draft.resolveConflict(client, usePhone: usePhone);
+        }
+      }
+      final status = response.statusCode;
+      if (status == 408 || status == 409 || status == 404 || status >= 500) {
+        await invalidateFutureRecommendations(userId: widget.userId);
+      }
 
       if (!mounted) return;
       if (response.statusCode == 200) {
@@ -549,14 +811,19 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
           Navigator.of(context).pop(true);
         }
       } else {
-        final body =
-            response.body.isEmpty ? '' : '\n${utf8.decode(response.bodyBytes)}';
-        _showSnackBar(
-          '${l10n.caffeineSaveFailed}: ${response.statusCode}$body',
-        );
+        _saveError =
+            status == 409 || status == 404
+                ? _isZh
+                    ? '這筆可能已存過或修改過，請先到「輸入歷史」確認。'
+                    : _isId
+                    ? 'Catatan ini mungkin sudah disimpan atau diubah. Periksa riwayat dulu.'
+                    : 'This drink may already be saved or edited. Check your history first.'
+                : l10n.caffeineSaveFailed;
       }
-    } catch (e) {
-      _showSnackBar('${l10n.networkError}: $e');
+    } catch (_) {
+      // A lost response may follow a committed intake and a withdrawn plan.
+      await invalidateFutureRecommendations(userId: widget.userId);
+      _saveError = l10n.networkError;
     } finally {
       if (widget.client == null) client.close();
       if (mounted) setState(() => _isSaving = false);
@@ -613,7 +880,7 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildSectionTitle('1. ${l10n.chooseStore}'),
+        _buildSectionTitle('1. ${l10n.productCatalog}'),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           initialValue: _selectedCatalogBrand,
@@ -622,21 +889,26 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             prefixIcon: Icon(Icons.store_outlined, color: primaryColor),
           ),
-          items:
-              _catalogBrands
-                  .map(
-                    (brand) =>
-                        DropdownMenuItem(value: brand, child: Text(brand)),
-                  )
-                  .toList(),
+          items: [
+            DropdownMenuItem(
+              value: _stickGroup,
+              child: Text(l10n.stickCatalog),
+            ),
+            ..._catalogBrands.map(
+              (brand) => DropdownMenuItem(value: brand, child: Text(brand)),
+            ),
+          ],
           onChanged: (brand) {
             if (brand == null) return;
             setState(() {
               _selectedCatalogBrand = brand;
-              _selectedCatalogId =
-                  ntuHospitalCaffeineCatalog
-                      .firstWhere((item) => item.brand == brand)
-                      .id;
+              _quantity.clear();
+              if (brand != _stickGroup) {
+                _selectedCatalogId =
+                    ntuHospitalCaffeineCatalog
+                        .firstWhere((item) => item.brand == brand)
+                        .id;
+              }
               _syncEstimatedAmountToController();
             });
           },
@@ -644,87 +916,136 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
         const SizedBox(height: 22),
         _buildSectionTitle('2. ${l10n.chooseProduct}'),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          key: ValueKey('product_$_selectedCatalogBrand'),
-          initialValue: _selectedCatalogId,
-          isExpanded: true,
-          decoration: InputDecoration(
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-            prefixIcon: Icon(Icons.local_cafe_outlined, color: primaryColor),
-          ),
-          items:
-              _filteredCatalogItems.map((item) {
-                return DropdownMenuItem(
-                  value: item.id,
+        if (_loggingStick) ...[
+          DropdownButtonFormField<CoffeeStick>(
+            key: const ValueKey('stick-product'),
+            initialValue: _stick,
+            isExpanded: true,
+            items: [
+              for (final item in coffeeSticks)
+                DropdownMenuItem(
+                  value: item,
                   child: Text(
-                    '${_localizedCatalogDisplayName(item)} - ${item.caffeineLabel}',
+                    '${item.name(_languageCode)} · ${stickNumber(item.grams, _languageCode)} g',
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                );
-              }).toList(),
-          onChanged: (id) {
-            if (id == null) return;
-            setState(() {
-              _selectedCatalogId = id;
-              _syncEstimatedAmountToController();
-            });
-          },
-        ),
-        const SizedBox(height: 14),
-        DropdownButtonFormField<double>(
-          key: const ValueKey('catalog-portion'),
-          initialValue: _catalogPortion,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: reviewText('portion', _languageCode),
+                ),
+            ],
+            onChanged: (item) {
+              if (item == null) return;
+              setState(() {
+                _stick = item;
+                _quantity.clear();
+                _syncEstimatedAmountToController();
+              });
+            },
           ),
-          items:
-              [1.0, .75, .5, .25]
-                  .map(
-                    (value) => DropdownMenuItem(
-                      value: value,
-                      child: Text(portionText(value, _languageCode)),
+          const SizedBox(height: 12),
+          Text(stickSpecs(_stick, l10n)),
+          ExpansionTile(
+            key: ValueKey('stick-source-${_stick.id}'),
+            tilePadding: EdgeInsets.zero,
+            title: Text('${l10n.source}: ${_stick.source}'),
+            children: [SelectableText(_stick.sourceUrl)],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('stick-quantity'),
+            controller: _quantity,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: l10n.stickActual,
+              hintText: l10n.stickActualHint,
+              border: const OutlineInputBorder(),
+            ),
+            onChanged: (_) => setState(_syncEstimatedAmountToController),
+          ),
+        ] else ...[
+          DropdownButtonFormField<String>(
+            key: ValueKey('product_$_selectedCatalogBrand'),
+            initialValue: _selectedCatalogId,
+            isExpanded: true,
+            decoration: InputDecoration(
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              prefixIcon: Icon(Icons.local_cafe_outlined, color: primaryColor),
+            ),
+            items:
+                _filteredCatalogItems.map((item) {
+                  return DropdownMenuItem(
+                    value: item.id,
+                    child: Text(
+                      '${_localizedCatalogDisplayName(item)} - ${item.caffeineLabel}',
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  )
-                  .toList(),
-          onChanged: (value) {
-            if (value == null) return;
-            setState(() {
-              _catalogPortion = value;
-              _syncEstimatedAmountToController();
-            });
-          },
-        ),
-        const SizedBox(height: 14),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: accentColor.withValues(alpha: 0.13),
-            borderRadius: BorderRadius.circular(12),
+                  );
+                }).toList(),
+            onChanged: (id) {
+              if (id == null) return;
+              setState(() {
+                _selectedCatalogId = id;
+                _syncEstimatedAmountToController();
+              });
+            },
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _localizedCatalogLocationHint(selectedItem),
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${l10n.source}: ${_localizedCatalogSourceName(selectedItem)}',
-                style: const TextStyle(color: Colors.black54),
-              ),
-              if (selectedItem.note.isNotEmpty) ...[
-                const SizedBox(height: 4),
+          const SizedBox(height: 14),
+          DropdownButtonFormField<double>(
+            key: const ValueKey('catalog-portion'),
+            initialValue: _catalogPortion,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: reviewText('portion', _languageCode),
+            ),
+            items:
+                [1.0, .75, .5, .25]
+                    .map(
+                      (value) => DropdownMenuItem(
+                        value: value,
+                        child: Text(portionText(value, _languageCode)),
+                      ),
+                    )
+                    .toList(),
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() {
+                _catalogPortion = value;
+                _syncEstimatedAmountToController();
+              });
+            },
+          ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: accentColor.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  _localizedCatalogNote(selectedItem),
+                  _localizedCatalogLocationHint(selectedItem),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${l10n.source}: ${_localizedCatalogSourceName(selectedItem)}',
                   style: const TextStyle(color: Colors.black54),
                 ),
+                if (selectedItem.note.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    _localizedCatalogNote(selectedItem),
+                    style: const TextStyle(color: Colors.black54),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -823,6 +1144,7 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
     if (drink.measureType == _MeasureType.manual) {
       return Column(
         children: [
+          if (AppRelease.protocol == 'pvtb') Text(l10n.studyManual),
           TextField(
             controller: drinkNameController,
             decoration: InputDecoration(
@@ -988,7 +1310,11 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '$_estimatedCaffeineAmount mg',
+                  _loggingStick
+                      ? (_actualSticks == null
+                          ? '—'
+                          : '${stickNumber(_stick.mg * _actualSticks!, _languageCode)} mg')
+                      : '$_estimatedCaffeineAmount mg',
                   style: TextStyle(
                     color: primaryColor,
                     fontSize: 30,
@@ -996,7 +1322,9 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
                   ),
                 ),
                 Text(
-                  _entryMode == _CaffeineEntryMode.catalog
+                  _loggingStick
+                      ? l10n.stickSavedPrecision
+                      : _entryMode == _CaffeineEntryMode.catalog
                       ? '${_selectedCatalogItem.caffeineLabel} - ${_localizedCatalogSourceName(_selectedCatalogItem)}'
                       : _drinkNameForSubmit,
                   style: const TextStyle(color: Colors.black54),
@@ -1012,8 +1340,8 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    const primaryColor = Color(0xFF4B6B7A);
-    const accentColor = Color(0xFF8BB9A1);
+    const primaryColor = RecordStyles.primary;
+    const accentColor = RecordStyles.accent;
     const bgLight = Color(0xFFF9F9F7);
 
     return PopScope(
@@ -1041,9 +1369,26 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_resumedDraft && _draft.latest != null)
+                    _pendingNotice(l10n),
+                  if (_restoreFailed) ...[
+                    Text(
+                      _pendingText(
+                        '讀不到上一筆，請先查看輸入歷史再試。',
+                        'Cannot load your last entry. Check your history before retrying.',
+                        'Catatan terakhir tidak terbaca. Periksa riwayat sebelum mencoba lagi.',
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _restoring ? null : _restoreDraft,
+                      child: Text(l10n.retry),
+                    ),
+                  ],
                   Text(
-                    l10n.caffeineIntro,
-                    style: const TextStyle(fontSize: 16, color: Colors.grey),
+                    AppRelease.protocol == 'pvtb'
+                        ? l10n.studyDrinkHint
+                        : l10n.caffeineIntro,
+                    style: RecordStyles.hint,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 20),
@@ -1059,6 +1404,11 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
                   TextField(
                     controller: takingTimeController,
                     keyboardType: TextInputType.datetime,
+                    textInputAction: TextInputAction.done,
+                    maxLines: null,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.singleLineFormatter,
+                    ],
                     decoration: InputDecoration(
                       labelText: l10n.drinkingTime,
                       border: OutlineInputBorder(
@@ -1069,6 +1419,7 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
                         color: primaryColor,
                       ),
                       helperText: l10n.dateTimeHelper,
+                      helperMaxLines: 6,
                       suffixIcon: IconButton(
                         tooltip: l10n.chooseDateTime,
                         icon: const Icon(Icons.calendar_month_outlined),
@@ -1076,21 +1427,30 @@ class _CaffeineLogPageState extends State<CaffeineLogPage> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 34),
+                  if (_saveError != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _saveError!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 34),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton.icon(
                       key: const ValueKey('caffeine-save'),
-                      onPressed: _isSaving ? null : _submitData,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        elevation: 5,
-                      ),
+                      onPressed:
+                          _isSaving || _restoring || _restoreFailed
+                              ? null
+                              : _submitData,
+                      style: RecordStyles.save,
                       icon: const Icon(Icons.save),
                       label: Text(
                         _isSaving ? l10n.saving : l10n.saveCaffeine,

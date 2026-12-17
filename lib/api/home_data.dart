@@ -32,9 +32,18 @@ class HomeSnapshot {
     this.hasTest = false,
     this.calculationFailed = false,
     this.recommendationFailure,
+    this.recommendationReadUnavailable = false,
+    this.inputFingerprint,
   }) {
     final caffeine = <String, double>{};
     final sleepPeriods = <String, List<(DateTime, DateTime)>>{};
+    for (final row in wakes.where(activeRecord)) {
+      final start = apiTimestampToTaipei(row['target_start_time']?.toString());
+      final end = apiTimestampToTaipei(row['target_end_time']?.toString());
+      if (start == null || end == null || !end.isAfter(start)) continue;
+      _wakePeriods.add((start: start, end: end));
+    }
+    _wakePeriods.sort((a, b) => a.start.compareTo(b.start));
     for (final row in intakes.where(activeRecord)) {
       final at = apiTimestampToTaipei(row['taking_timestamp']?.toString());
       final amount = (row['caffeine_amount'] as num?)?.toDouble();
@@ -79,12 +88,51 @@ class HomeSnapshot {
     }
   }
   final List<Map<String, dynamic>> sleeps, wakes, intakes, recommendations;
+  final bool recommendationReadUnavailable;
+  final int? inputFingerprint;
   final bool hasProfile, hasTest, calculationFailed;
   final RecommendationFailure? recommendationFailure;
   final Map<String, DaySummary> days = {};
+  final _wakePeriods = <({DateTime start, DateTime end})>[];
+
+  bool hasWakeOn(DateTime day) {
+    final midnight = DateTime.utc(day.year, day.month, day.day);
+    final next = midnight.add(const Duration(days: 1));
+    return _wakePeriods.any(
+      (slot) => slot.start.isBefore(next) && slot.end.isAfter(midnight),
+    );
+  }
+
+  // The replace_day endpoint owns a slot on its start date only.
+  List<({DateTime start, DateTime end})> wakePeriodsStartingOn(DateTime day) =>
+      _wakePeriods.where((slot) => dayKey(slot.start) == dayKey(day)).toList();
+
+  // Match replace_day in Taipei civil time, including overnight periods.
+  List<int> sleepIdsOn(DateTime day) => _idsOn(sleeps, 'sleep_end_time', day);
+  List<int> wakeIdsOn(DateTime day) => _idsOn(wakes, 'target_start_time', day);
+
+  List<int> _idsOn(
+    List<Map<String, dynamic>> rows,
+    String field,
+    DateTime day,
+  ) {
+    final ids = <int>[];
+    for (final row in rows.where(activeRecord)) {
+      final at = apiTimestampToTaipei(row[field]?.toString());
+      if (at != null && dayKey(at) == dayKey(day) && row['id'] is int) {
+        ids.add(row['id'] as int);
+      }
+    }
+    return ids..sort();
+  }
+
   bool get hasSleep => sleeps.any(activeRecord);
   bool get hasWake => wakes.any(activeRecord);
   DaySummary summary(DateTime day) => days[dayKey(day)] ?? const DaySummary();
+  bool hasSevenDayLogStreak(DateTime today) => List.generate(
+    7,
+    (i) => DateTime(today.year, today.month, today.day - i),
+  ).every((day) => days.containsKey(dayKey(day)));
   List<Map<String, dynamic>> recommendationsOn(DateTime day) =>
       filterRecommendationsForDate(recommendations, day);
   static bool activeRecord(Map<String, dynamic> row) =>
@@ -132,6 +180,9 @@ class HomeRepository {
       now: _now(),
     );
     var calculationFailed = failure != null;
+    var readUnavailable = false;
+    bool temporary(int status) =>
+        status >= 500 || status == 408 || status == 429;
     if (recalculate &&
         failure == null &&
         records[0].any(HomeSnapshot.activeRecord) &&
@@ -141,6 +192,7 @@ class HomeRepository {
             .post(Uri.parse('${ApiConfig.baseUrl}/calculate/?user_id=$userId'))
             .timeout(const Duration(seconds: 120));
         calculationFailed = response.statusCode != 200;
+        readUnavailable = temporary(response.statusCode);
         if (calculationFailed)
           failure = RecommendationFailure.fromBody(response.body);
         if (!calculationFailed) {
@@ -152,6 +204,7 @@ class HomeRepository {
         }
       } catch (_) {
         calculationFailed = true;
+        readUnavailable = true;
         failure = const RecommendationFailure('unavailable');
       }
     }
@@ -168,6 +221,7 @@ class HomeRepository {
                   .timeout(const Duration(seconds: 60))
               : null;
       if (response != null && response.statusCode != 200) {
+        readUnavailable = temporary(response.statusCode);
         failure = RecommendationFailure.fromBody(response.body);
         calculationFailed = true;
       }
@@ -195,7 +249,8 @@ class HomeRepository {
                   amount <= 500;
             }).toList();
       }
-    } catch (_) {
+    } catch (error) {
+      readUnavailable = error is! StateError;
       calculationFailed = true;
       failure = const RecommendationFailure('unavailable');
     }
@@ -206,6 +261,13 @@ class HomeRepository {
       recommendations: recommendations,
       hasProfile: records[3].isNotEmpty,
       hasTest: records[4].any(HomeSnapshot.activeRecord),
+      recommendationReadUnavailable: readUnavailable,
+      // Compare only in memory, independently of database row order.
+      inputFingerprint: Object.hashAll(
+        records.map(
+          (rows) => Object.hashAllUnordered(rows.map((r) => jsonEncode(r))),
+        ),
+      ),
       calculationFailed: calculationFailed,
       recommendationFailure: failure,
     );

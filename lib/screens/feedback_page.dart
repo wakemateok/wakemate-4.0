@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:my_app/gen_l10n/app_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:my_app/config/app_release.dart';
 import 'package:my_app/services/feedback_service.dart';
 import 'package:my_app/utils/feedback_text.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:image_picker/image_picker.dart';
 
 class FeedbackPage extends StatefulWidget {
-  const FeedbackPage({super.key, this.openEmail, this.copyReport});
-  final Future<bool> Function(Uri)? openEmail;
+  const FeedbackPage({super.key, this.submit, this.copyReport});
+  final Future<bool> Function(FeedbackDraft)? submit;
   final Future<void> Function(String)? copyReport;
   @override
   State<FeedbackPage> createState() => _FeedbackPageState();
@@ -19,12 +20,17 @@ class _FeedbackPageState extends State<FeedbackPage> {
   final _description = TextEditingController();
   String _category = 'general';
   String? _status;
+  Uint8List? _screenshot;
+  bool _sent = false;
   bool _includeVersion = true, _busy = false, _allowPop = false;
   bool _confirmingLeave = false;
   String get _language => Localizations.localeOf(context).languageCode;
   String text(String key) => feedbackText(key, _language);
   bool get _dirty =>
-      _subject.text.trim().isNotEmpty || _description.text.trim().isNotEmpty;
+      !_sent &&
+      (_subject.text.trim().isNotEmpty ||
+          _description.text.trim().isNotEmpty ||
+          _screenshot != null);
 
   @override
   void initState() {
@@ -50,29 +56,55 @@ class _FeedbackPageState extends State<FeedbackPage> {
     category: _category,
     language: _language,
     includeVersion: _includeVersion,
+    screenshot: _screenshot,
   );
 
-  Future<void> _openMail() async {
-    if (_busy || !_form.currentState!.validate()) return;
+  Future<void> _attach() async {
+    if (_busy || _sent) return;
+    setState(() => _busy = true);
+    try {
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+        requestFullMetadata: false,
+      );
+      if (file == null) return;
+      if (await file.length() > FeedbackDraft.maxScreenshotBytes)
+        throw const FeedbackFailure('imageInvalid');
+      final bytes = await file.readAsBytes();
+      if (mounted)
+        setState(() {
+          _screenshot = bytes;
+          _status = null;
+        });
+    } catch (_) {
+      if (mounted) setState(() => _status = 'imageInvalid');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_sent || _busy || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _status = null;
     });
     try {
-      final uri = _draft.mailUri;
-      final opened =
-          await (widget.openEmail?.call(uri) ??
-              launchUrl(
-                uri,
-                mode: LaunchMode.externalApplication,
-                webOnlyWindowName: '_blank',
-              ));
-      if (mounted) {
-        setState(() => _status = opened ? 'mailOpened' : 'mailUnavailable');
-      }
+      final draft = _draft;
+      final accepted = await (widget.submit?.call(draft) ?? draft.send());
+      if (mounted)
+        setState(() {
+          _sent = accepted;
+          _status = accepted ? 'accepted' : 'sendUnavailable';
+        });
+    } on FeedbackFailure catch (error) {
+      if (mounted) setState(() => _status = error.messageKey);
     } catch (_) {
-      if (mounted) setState(() => _status = 'mailUnavailable');
+      if (mounted) setState(() => _status = 'sendUnavailable');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -130,7 +162,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
   Widget build(BuildContext context) => PopScope(
     canPop: _allowPop,
     onPopInvokedWithResult: (didPop, result) {
-      if (!didPop) {
+      if (!didPop && !_busy) {
         if (_dirty) {
           _confirmLeave();
         } else {
@@ -177,7 +209,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
                           ),
                       ],
                       onChanged:
-                          _busy
+                          _busy || _sent
                               ? null
                               : (value) => setState(() {
                                 _category = value!;
@@ -188,7 +220,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
                     TextFormField(
                       key: const ValueKey('feedback-subject'),
                       controller: _subject,
-                      enabled: !_busy,
+                      enabled: !_busy && !_sent,
                       maxLength: 100,
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
@@ -200,13 +232,18 @@ class _FeedbackPageState extends State<FeedbackPage> {
                     TextFormField(
                       key: const ValueKey('feedback-description'),
                       controller: _description,
-                      enabled: !_busy,
+                      enabled: !_busy && !_sent,
                       minLines: 6,
                       maxLines: 12,
                       maxLength: 4000,
                       keyboardType: TextInputType.multiline,
                       decoration: InputDecoration(
                         labelText: text('description'),
+                        hintText:
+                            AppRelease.protocol == 'pvtb'
+                                ? AppLocalizations.of(context)!.studyIssue
+                                : null,
+                        hintMaxLines: 5,
                         alignLabelWithHint: true,
                         border: const OutlineInputBorder(),
                       ),
@@ -229,17 +266,38 @@ class _FeedbackPageState extends State<FeedbackPage> {
                       title: Text(text('includeVersion')),
                       subtitle: Text('${text('version')}: ${AppRelease.label}'),
                       onChanged:
-                          _busy
+                          _busy || _sent
                               ? null
                               : (value) =>
                                   setState(() => _includeVersion = value!),
                     ),
                     const SizedBox(height: 16),
+                    if (_screenshot != null) ...[
+                      Image.memory(
+                        _screenshot!,
+                        height: 100,
+                        errorBuilder:
+                            (_, __, ___) => Text(text('imageInvalid')),
+                      ),
+                      TextButton.icon(
+                        onPressed:
+                            _busy || _sent
+                                ? null
+                                : () => setState(() => _screenshot = null),
+                        icon: const Icon(Icons.delete_outline),
+                        label: Text(text('removeImage')),
+                      ),
+                    ] else
+                      TextButton.icon(
+                        onPressed: _busy || _sent ? null : _attach,
+                        icon: const Icon(Icons.attach_file),
+                        label: Text(text('addImage')),
+                      ),
                     FilledButton.icon(
-                      key: const ValueKey('feedback-open-mail'),
-                      onPressed: _busy ? null : _openMail,
-                      icon: const Icon(Icons.mail_outline),
-                      label: Text(text('openMail')),
+                      key: const ValueKey('feedback-send'),
+                      onPressed: _busy || _sent ? null : _submit,
+                      icon: Icon(_sent ? Icons.check : Icons.send_outlined),
+                      label: Text(text('send')),
                     ),
                     TextButton.icon(
                       key: const ValueKey('feedback-copy'),

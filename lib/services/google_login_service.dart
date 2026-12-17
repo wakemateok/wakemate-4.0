@@ -110,11 +110,18 @@ class GoogleLoginService {
     return GoogleLoginConfiguration.parse(jsonDecode(response.body));
   }
 
-  Future<bool> signIn(GoogleLoginConfiguration config) =>
-      _select(config, (token) => _auth.loginWithGoogleToken(token));
+  Future<bool> signIn(GoogleLoginConfiguration config, {String? webIdToken}) =>
+      _select(config, webIdToken, _auth.loginWithGoogleToken);
 
-  Future<bool> link(GoogleLoginConfiguration config, String password) =>
-      _select(config, (token) => _auth.linkGoogleToken(token, password));
+  Future<bool> link(
+    GoogleLoginConfiguration config,
+    String password, {
+    String? webIdToken,
+  }) => _select(
+    config,
+    webIdToken,
+    (token) => _auth.linkGoogleToken(token, password),
+  );
 
   /// Completes a sign-in that the browser Google button already authorized.
   Future<bool> signInWithIdToken(String idToken) =>
@@ -126,13 +133,20 @@ class GoogleLoginService {
 
   Future<bool> _select(
     GoogleLoginConfiguration config,
+    String? webIdToken,
     Future<void> Function(String) accept,
   ) async {
     if (!config.enabled) throw const AuthException('google_not_configured');
+    if (webIdToken != null) return _acceptToken(webIdToken, accept);
+    // The browser receives a credential from Google's button, never authenticate().
+    if (kIsWeb) throw const AuthException('invalid_google_token');
     _claimFlow();
     try {
       final token = await _picker.selectAccount(config.serverClientId!);
       if (token == null) return false;
+      if (token.trim().isEmpty) {
+        throw const AuthException('invalid_google_token');
+      }
       await accept(token);
       return true;
     } finally {
@@ -144,7 +158,7 @@ class GoogleLoginService {
     String idToken,
     Future<void> Function(String) accept,
   ) async {
-    if (idToken.isEmpty) throw const AuthException('invalid_google_token');
+    if (idToken.trim().isEmpty) throw const AuthException('invalid_google_token');
     _claimFlow();
     try {
       await accept(idToken);

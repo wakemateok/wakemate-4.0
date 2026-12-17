@@ -54,7 +54,7 @@ class _NotificationPermissionGateState
       failed = true;
     }
     if (!mounted || _finishing) return;
-    if (status?.allReady == true) {
+    if (status?.setupComplete == true) {
       await _finish();
       return;
     }
@@ -137,6 +137,7 @@ class _NotificationPermissionSetupPageState
     with WidgetsBindingObserver {
   NotificationSetupState? _status;
   bool _busy = false;
+  bool _attempted = false;
   bool _failed = false;
   int _generation = 0;
   static const _primary = Color(0xFF1F3D5B);
@@ -173,7 +174,7 @@ class _NotificationPermissionSetupPageState
       )
       .timeout(const Duration(seconds: 8));
 
-  Future<void> _refresh() async {
+  Future<void> _refresh({bool exactHandled = false}) async {
     final generation = ++_generation;
     try {
       final status = await _read();
@@ -182,7 +183,9 @@ class _NotificationPermissionSetupPageState
         _status = status;
         _failed = false;
       });
-      if (status.allReady) await widget.onComplete();
+      if (status.setupComplete || (exactHandled && status.remindersReady)) {
+        await widget.onComplete();
+      }
     } catch (_) {
       if (mounted && generation == _generation) setState(() => _failed = true);
     }
@@ -196,42 +199,26 @@ class _NotificationPermissionSetupPageState
       _failed = false;
     });
     try {
-      var status = await _read();
+      final status = await _read();
       if (!mounted) return;
-      if (!status.notificationsReady) {
-        await widget.notifications.requestNotificationAccessForSetup(
-          sdk: status.sdk,
-        );
-        if (!mounted) return;
-        status = await _read();
-        if (!mounted) return;
-        if (!status.notificationsReady) {
-          setState(() => _status = status);
-          return;
+      final language = Localizations.localeOf(context).languageCode;
+      // Only open the setting described by the button the user tapped.
+      if (_status?.offerExactReminders == true) {
+        if (status.offerExactReminders) {
+          await widget.notifications.requestExactReminderPermission(
+            languageCode: language,
+          );
         }
+        if (mounted) await _refresh(exactHandled: true);
+        return;
       }
-      if (!status.exactReady) {
-        await widget.notifications.requestExactReminderPermission(
-          languageCode: Localizations.localeOf(context).languageCode,
-        );
-        if (!mounted) return;
-        status = await _read();
-        if (!mounted) return;
-        if (!status.exactReady) {
-          setState(() => _status = status);
-          return;
-        }
-      }
-      if (!status.channelReady) {
-        await widget.notifications.openCaffeineChannelSettings(
-          languageCode: Localizations.localeOf(context).languageCode,
-        );
-        if (!mounted) return;
-        status = await _read();
-        if (!mounted) return;
-      }
-      setState(() => _status = status);
-      if (status.allReady) await widget.onComplete();
+      await widget.notifications.enableReminders(
+        status,
+        languageCode: language,
+      );
+      if (!mounted) return;
+      _attempted = true;
+      await _refresh();
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     } finally {
@@ -239,180 +226,157 @@ class _NotificationPermissionSetupPageState
     }
   }
 
-  Widget _permission(
-    IconData icon,
-    String title,
-    bool? allowed, {
-    bool notRequired = false,
-  }) {
-    final label =
-        notRequired
-            ? _text(
-              '此版本不需設定',
-              'Not needed on this version',
-              'Tidak diperlukan pada versi ini',
-            )
-            : allowed == null
-            ? _text('未確認', 'Unknown', 'Belum dikonfirmasi')
-            : allowed
-            ? _text('已允許', 'Allowed', 'Diizinkan')
-            : _text('待設定', 'Not enabled', 'Belum diaktifkan');
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: _primary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color:
-                        allowed == true || notRequired
-                            ? Colors.teal.shade700
-                            : Colors.grey.shade700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Image.asset(
-                          'assets/brand/wakemate_symbol.png',
-                          width: 60,
-                          height: 60,
-                        ),
+  Widget build(BuildContext context) {
+    final status = _status;
+    final channelBlocked =
+        status != null &&
+        status.notificationsReady &&
+        !status.channelReady &&
+        status.readiness.caffeineChannelEnabled == false;
+    final needsSettings =
+        channelBlocked ||
+        (status != null &&
+            !status.notificationsReady &&
+            (_attempted || status.sdk < 33));
+    final compact = MediaQuery.sizeOf(context).height < 700;
+    final offerExact = !_failed && status?.offerExactReminders == true;
+    final title =
+        offerExact
+            ? _text('準時提醒', 'On-time alerts', 'Tepat waktu')
+            : _text('咖啡因提醒', 'Caffeine alerts', 'Pengingat kafein');
+    final retry =
+        _failed ||
+        (status != null &&
+            status.notificationsReady &&
+            !status.channelReady &&
+            !channelBlocked);
+    final message =
+        retry
+            ? _text(
+              '讀不到設定，請稍後再試。',
+              'Could not check settings. Try again later.',
+              'Pengaturan tidak terbaca. Coba lagi nanti.',
+            )
+            : offerExact
+            ? _text(
+              '允許「鬧鐘與提醒」，\n讓通知更準時。',
+              'Allow alarms for on-time alerts. Otherwise, alerts may be late.',
+              'Izinkan alarm agar pengingat tidak terlambat.',
+            )
+            : needsSettings
+            ? _text(
+              '請在手機設定中開啟 WakeMate 的提醒。',
+              'Turn on WakeMate reminders in your phone settings.',
+              'Aktifkan pengingat WakeMate di pengaturan ponsel.',
+            )
+            : _text(
+              '推薦算好時通知你，\n到了建議時間再提醒你。',
+              'Get alerts when your plan is ready and at drink time.',
+              'Kami ingatkan saat saran siap dan saatnya minum.',
+            );
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+              padding:
+                  compact
+                      ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10)
+                      : const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 20,
                       ),
-                      const SizedBox(height: 20),
-                      Text(
-                        _text(
-                          '開啟咖啡因提醒',
-                          'Enable caffeine reminders',
-                          'Aktifkan pengingat kafein',
-                        ),
-                        style: const TextStyle(
-                          color: _primary,
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _text(
-                          '用於推薦完成與飲用時間提醒。您也可以稍後到「通知確認」設定。',
-                          'For recommendation-ready and intake-time alerts. You can also set these up later in Notifications.',
-                          'Untuk notifikasi hasil rekomendasi dan waktu konsumsi. Anda juga dapat mengaturnya nanti di Notifikasi.',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      _permission(
-                        Icons.notifications_outlined,
-                        _text(
-                          '手機通知',
-                          'Phone notifications',
-                          'Notifikasi ponsel',
-                        ),
-                        _status?.readiness.notificationsEnabled,
-                      ),
-                      _permission(
-                        Icons.alarm_on_outlined,
-                        _text(
-                          '準時提醒',
-                          'Exact reminders',
-                          'Pengingat tepat waktu',
-                        ),
-                        _status?.readiness.exactAlarmsAllowed,
-                      ),
-                      _permission(
-                        Icons.tune,
-                        _text(
-                          '咖啡因通知分類',
-                          'Caffeine notification channel',
-                          'Kategori notifikasi kafein',
-                        ),
-                        _status?.readiness.caffeineChannelEnabled,
-                        notRequired: _status != null && _status!.sdk < 26,
-                      ),
-                      if (_failed)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Text(
-                            _text(
-                              '暫時無法確認設定，請重試或選擇稍後設定。',
-                              'Settings could not be checked. Try again or choose Later.',
-                              'Pengaturan belum dapat diperiksa. Coba lagi atau pilih Nanti.',
-                            ),
-                            style: const TextStyle(color: Colors.red),
-                          ),
-                        ),
-                    ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Image.asset(
+                      'assets/brand/wakemate_symbol.png',
+                      width: compact ? 60 : 88,
+                      height: compact ? 60 : 88,
+                      excludeFromSemantics: true,
+                    ),
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ElevatedButton.icon(
-                      key: const ValueKey('setup-notification-permissions'),
-                      onPressed: _busy ? null : _configure,
-                      icon: const Icon(Icons.settings_outlined),
-                      label: Text(
-                        _text('設定提醒', 'Set up reminders', 'Atur pengingat'),
+                  SizedBox(height: compact ? 12 : 18),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: _primary,
+                      fontSize: compact ? 22 : 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 8 : 12),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xFF435461),
+                      fontSize: 16,
+                      height: 1.55,
+                    ),
+                  ),
+                  SizedBox(height: compact ? 20 : 36),
+                  ElevatedButton.icon(
+                    key: const ValueKey('setup-notification-permissions'),
+                    onPressed:
+                        _busy
+                            ? null
+                            : retry
+                            ? _refresh
+                            : _configure,
+                    icon: Icon(
+                      offerExact
+                          ? Icons.alarm_on
+                          : Icons.notifications_active_outlined,
+                      size: 21,
+                    ),
+                    label: Text(
+                      retry
+                          ? _text('重試', 'Retry', 'Coba lagi')
+                          : offerExact
+                          ? _text('開啟準時提醒', 'Turn on', 'Aktifkan')
+                          : needsSettings
+                          ? _text('前往設定', 'Open settings', 'Buka pengaturan')
+                          : _text('開啟提醒', 'Turn on', 'Aktifkan'),
+                      textAlign: TextAlign.center,
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      elevation: 0,
+                      minimumSize: const Size(0, 52),
+                      backgroundColor: _primary,
+                      foregroundColor: Colors.white,
+                      textStyle: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
                       ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
                       ),
                     ),
-                    TextButton(
-                      key: const ValueKey('defer-notification-permissions'),
-                      onPressed: widget.onComplete,
-                      child: Text(_text('稍後設定', 'Later', 'Nanti')),
+                  ),
+                  const SizedBox(height: 6),
+                  TextButton(
+                    key: const ValueKey('defer-notification-permissions'),
+                    onPressed: widget.onComplete,
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFF416373),
+                      minimumSize: const Size(0, 48),
                     ),
-                  ],
-                ),
+                    child: Text(_text('稍後設定', 'Later', 'Nanti')),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

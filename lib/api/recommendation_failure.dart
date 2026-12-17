@@ -53,7 +53,7 @@ class RecommendationFailure {
       final sleep = range(conflict?['sleep']), wake = range(conflict?['wake']);
       return [
         text(
-          '睡眠與目標清醒時段重疊，推薦尚未更新。這不是清醒時段重複。',
+          '睡眠和清醒時段重疊了，不是清醒時段填了兩次。推薦還沒更新。',
           'Sleep and the target wake period overlap. Recommendations were not updated. This is not a duplicate wake entry.',
           'Waktu tidur dan target terjaga bertumpang tindih. Rekomendasi belum diperbarui. Ini bukan catatan terjaga ganda.',
         ),
@@ -62,7 +62,7 @@ class RecommendationFailure {
         if (wake.isNotEmpty)
           '${text('清醒（台北時間）', 'Wake period (Taipei time)', 'Terjaga (waktu Taipei)')}: $wake',
         text(
-          '請到「輸入歷史」核對上列尚未結束的清醒時段與睡眠紀錄。',
+          '到「輸入歷史」看看上面還沒結束的清醒時段，有沒有和睡眠重疊。',
           'Check the unfinished wake periods and sleep entries shown above in Input history.',
           'Periksa periode terjaga yang belum berakhir dan catatan tidur di atas pada Riwayat input.',
         ),
@@ -70,12 +70,12 @@ class RecommendationFailure {
     }
     if (code == 'missing_inputs')
       return text(
-        '缺少睡眠紀錄或目標清醒時段，請補齊後再計算。',
+        '還缺睡眠紀錄或清醒時段，補好再算一次。',
         'Add sleep records and a target wake period before calculating.',
         'Lengkapi catatan tidur dan target terjaga sebelum menghitung.',
       );
     return text(
-      '目前無法確認最新推薦，已暫停顯示與提醒。請檢查網路後重新整理；不必重複新增紀錄。',
+      '還讀不到最新推薦，先不顯示，也不發提醒。檢查網路後再重新整理，不用重填紀錄。',
       'Current recommendations could not be confirmed and are not shown or scheduled. Check your connection and refresh; do not add the same records again.',
       'Rekomendasi terbaru belum dapat dikonfirmasi dan tidak ditampilkan atau dijadwalkan. Periksa koneksi dan muat ulang; jangan menambah catatan yang sama lagi.',
     );

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:my_app/api/authenticated_http.dart' as http;
+import 'package:my_app/api/record_sync.dart';
 import 'package:intl/intl.dart';
 import 'package:my_app/gen_l10n/app_localizations.dart';
 import 'package:my_app/services/recommendation_invalidation.dart';
@@ -20,6 +21,8 @@ Future<void> replaceDayRecords({
   required DateTime selectedDate,
   required List<Map<String, String>> periods,
   http.Client? client,
+  RecordOperation? operation,
+  List<int>? expectedIds,
   Duration timeout = const Duration(seconds: 90),
 }) async {
   final transport = client ?? http.authenticatedClient();
@@ -27,15 +30,21 @@ Future<void> replaceDayRecords({
     'user_id': userId,
     'day': DateFormat('yyyy-MM-dd').format(selectedDate),
     'periods': periods,
+    if (expectedIds != null) 'expected_ids': expectedIds,
   });
+  final uri = Uri.parse('$baseUrl/$endpoint/replace_day');
+  final key = (operation ?? RecordOperation()).keyFor(uri, body);
   try {
     // This endpoint is idempotent. Never fall back to deleting records locally.
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
         final response = await transport
             .post(
-              Uri.parse('$baseUrl/$endpoint/replace_day'),
-              headers: {'Content-Type': 'application/json'},
+              uri,
+              headers: {
+                'Content-Type': 'application/json',
+                'Idempotency-Key': key,
+              },
               body: body,
             )
             .timeout(timeout);
@@ -87,27 +96,34 @@ String recordSaveErrorText(Object error, AppLocalizations l10n) {
           : zh;
   final code = error is RecordSaveException ? error.code : 'unconfirmed';
   switch (code) {
+    case 'record_version_conflict':
+    case 'operation_conflict':
+      return text(
+        '紀錄已變更。請回首頁重新整理，確認後再修改。',
+        'Records changed. Refresh Home and check before editing again.',
+        'Catatan berubah. Segarkan beranda dan periksa sebelum mengedit lagi.',
+      );
     case 'sleep_wake_overlap':
       final failure = RecommendationFailure(
         code,
         error is RecordSaveException ? error.detail : null,
       );
-      return '${failure.message(language)}\n${text('本次輸入未儲存，原紀錄未變更。', 'This input was not saved. Existing records were not changed.', 'Isian ini belum disimpan. Catatan lama tidak diubah.')}';
+      return '${failure.message(language)}\n${text('這次沒存好，原本的紀錄沒變。', 'This input was not saved. Existing records were not changed.', 'Isian ini belum disimpan. Catatan lama tidak diubah.')}';
     case 'periods_overlap':
       return text(
-        '時段與其他紀錄重疊，請調整後再儲存。原紀錄未變更。',
+        '這個時段和其他紀錄重疊了。改好再存，原本的紀錄沒變。',
         'Periods overlap with another record. Adjust the times and save again. Existing records were not changed.',
         'Waktu bertumpang tindih dengan catatan lain. Sesuaikan lalu simpan lagi. Catatan lama tidak diubah.',
       );
     case 'record_date_mismatch':
       return text(
-        '清醒時段的開始日期需與選取日期一致。跨日結束時間可以填在隔天。',
+        '清醒時段要從你選的那天開始，可以到隔天結束。',
         'The wake period must start on the selected date. It can end on the next day.',
         'Waktu terjaga harus dimulai pada tanggal yang dipilih. Waktu selesai boleh pada hari berikutnya.',
       );
     case 'server_update_required':
       return text(
-        '伺服器尚未更新完成，請稍後再試。原紀錄未變更。',
+        '伺服器還在更新，晚點再試。原本的紀錄沒變。',
         'The server update is not ready. Please try later. Existing records were not changed.',
         'Pembaruan server belum siap. Coba lagi nanti. Catatan lama tidak diubah.',
       );
@@ -115,7 +131,7 @@ String recordSaveErrorText(Object error, AppLocalizations l10n) {
       return l10n.endAfterStart;
     default:
       return text(
-        '尚未確認儲存成功，已保留輸入內容。請確認網路後再次儲存；相同內容不會重複新增。',
+        '還不確定有沒有存好，你填的內容還在。檢查網路再存一次，不會多出相同紀錄。',
         'Saving could not be confirmed. Your input is preserved. Check the connection and save again; the same data will not be duplicated.',
         'Penyimpanan belum dapat dikonfirmasi. Isian tetap tersimpan di layar. Periksa koneksi lalu simpan lagi; data yang sama tidak akan digandakan.',
       );

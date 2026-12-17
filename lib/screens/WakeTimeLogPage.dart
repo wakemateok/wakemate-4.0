@@ -1,13 +1,15 @@
 import 'package:my_app/widgets/taipei_datetime_picker.dart';
-import 'dart:convert';
+import 'package:my_app/widgets/record_styles.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FilteringTextInputFormatter;
+import 'package:my_app/config/app_release.dart';
 import 'package:intl/intl.dart';
 import 'package:my_app/api/api_config.dart';
 import 'package:my_app/api/day_record_replacement.dart';
+import 'package:my_app/api/record_sync.dart';
 import 'package:my_app/api/taipei_time.dart';
 import 'package:my_app/gen_l10n/app_localizations.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:my_app/api/authenticated_http.dart' as http;
 
 class TimeSlot {
@@ -19,18 +21,6 @@ class TimeSlot {
     : startController = TextEditingController(text: startTime),
       endController = TextEditingController(text: endTime);
 
-  Map<String, String> toJson() => {
-    'start': startController.text,
-    'end': endController.text,
-  };
-
-  factory TimeSlot.fromJson(Map<String, dynamic> json) {
-    return TimeSlot(
-      startTime: json['start'] as String?,
-      endTime: json['end'] as String?,
-    );
-  }
-
   void dispose() {
     startController.dispose();
     endController.dispose();
@@ -40,13 +30,17 @@ class TimeSlot {
 class TargetWakeTimePage extends StatefulWidget {
   final String userId;
   final DateTime selectedDate;
+  final List<({DateTime start, DateTime end})> initialPeriods;
   final http.Client? client;
+  final List<int> Function(DateTime)? originalIds;
 
   const TargetWakeTimePage({
     super.key,
     required this.userId,
     required this.selectedDate,
+    this.initialPeriods = const [],
     this.client,
+    this.originalIds,
   });
 
   @override
@@ -54,8 +48,9 @@ class TargetWakeTimePage extends StatefulWidget {
 }
 
 class _TargetWakeTimePageState extends State<TargetWakeTimePage> {
-  final Color _primaryColor = const Color(0xFF4B6B7A);
-  final Color _accentColor = const Color(0xFF8BB9A1);
+  final _operation = RecordOperation();
+  final Color _primaryColor = RecordStyles.primary;
+  final Color _accentColor = RecordStyles.accent;
   final Color _bgLight = const Color(0xFFF9F9F7);
   final String baseUrl = ApiConfig.baseUrl;
   static const int _maxWakeDurationHours = 48;
@@ -63,15 +58,19 @@ class _TargetWakeTimePageState extends State<TargetWakeTimePage> {
   final List<TimeSlot> _timeSlots = [];
   bool _isSaving = false;
 
-  String get _targetWakePeriodsKey {
-    final dateKey = DateFormat('yyyy-MM-dd').format(widget.selectedDate);
-    return 'target_wake_periods_${widget.userId}_$dateKey';
-  }
-
   @override
   void initState() {
     super.initState();
-    _loadSavedPeriods();
+    final format = DateFormat('yyyy-MM-dd HH:mm');
+    for (final period in widget.initialPeriods) {
+      _timeSlots.add(
+        TimeSlot(
+          startTime: format.format(period.start),
+          endTime: format.format(period.end),
+        ),
+      );
+    }
+    if (_timeSlots.isEmpty) _addTimeSlot();
   }
 
   @override
@@ -80,26 +79,6 @@ class _TargetWakeTimePageState extends State<TargetWakeTimePage> {
       slot.dispose();
     }
     super.dispose();
-  }
-
-  Future<void> _loadSavedPeriods() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_targetWakePeriodsKey);
-      if (raw != null && raw.isNotEmpty) {
-        final data = jsonDecode(raw);
-        if (data is List && mounted) {
-          setState(
-            () => _timeSlots.addAll(
-              data.whereType<Map<String, dynamic>>().map(TimeSlot.fromJson),
-            ),
-          );
-        }
-      }
-    } catch (error) {
-      debugPrint('Wake draft cache could not be loaded: $error');
-    }
-    if (mounted && _timeSlots.isEmpty) _addTimeSlot();
   }
 
   void _addTimeSlot() {
@@ -201,6 +180,11 @@ class _TargetWakeTimePageState extends State<TargetWakeTimePage> {
     try {
       await replaceDayRecords(
         client: widget.client,
+        operation: _operation,
+        expectedIds:
+            AppRelease.protocol == 'pvtb'
+                ? widget.originalIds?.call(widget.selectedDate) ?? const <int>[]
+                : null,
         baseUrl: baseUrl,
         endpoint: 'users_wake',
         userId: widget.userId,
@@ -215,17 +199,6 @@ class _TargetWakeTimePageState extends State<TargetWakeTimePage> {
                 )
                 .toList(),
       );
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(
-          _targetWakePeriodsKey,
-          jsonEncode(_timeSlots.map((slot) => slot.toJson()).toList()),
-        );
-      } catch (error) {
-        // The server save is confirmed; a draft-cache failure must not invite resubmission.
-        debugPrint('Wake draft cache could not be updated: $error');
-      }
-
       _showSnackBar(l10n.wakeSaveSuccess, color: _accentColor);
       if (!mounted) return;
       setState(() => _isSaving = false);
@@ -259,9 +232,11 @@ class _TargetWakeTimePageState extends State<TargetWakeTimePage> {
       enabled: !_isSaving,
       controller: controller,
       keyboardType: TextInputType.datetime,
+      textInputAction: TextInputAction.done,
+      maxLines: null,
+      inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
       decoration: InputDecoration(
         labelText: label,
-        helperText: l10n.dateTimeHelper,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         prefixIcon: Icon(Icons.access_time, color: _primaryColor),
         suffixIcon: IconButton(
@@ -315,6 +290,13 @@ class _TargetWakeTimePageState extends State<TargetWakeTimePage> {
             controller: slot.endController,
             label: l10n.endTime,
           ),
+          if (slot == _timeSlots.first) ...[
+            const SizedBox(height: 8),
+            Text(
+              l10n.dateTimeHelper,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           const Divider(height: 25, color: Colors.grey),
         ],
       ),
@@ -330,9 +312,20 @@ class _TargetWakeTimePageState extends State<TargetWakeTimePage> {
       child: Scaffold(
         backgroundColor: _bgLight,
         appBar: AppBar(
-          title: Text(
-            l10n.wakePageTitle,
-            style: TextStyle(color: _primaryColor, fontWeight: FontWeight.bold),
+          title: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact =
+                  constraints.maxWidth <
+                  MediaQuery.textScalerOf(context).scale(280);
+              return Text(
+                compact ? l10n.wakeSlot : l10n.wakePageTitle,
+                semanticsLabel: l10n.wakePageTitle,
+                style: TextStyle(
+                  color: _primaryColor,
+                  fontWeight: FontWeight.bold,
+                ),
+              );
+            },
           ),
           backgroundColor: Colors.white.withValues(alpha: 0.9),
           elevation: 1,
@@ -345,25 +338,17 @@ class _TargetWakeTimePageState extends State<TargetWakeTimePage> {
             child: Column(
               children: [
                 Text(
-                  l10n.wakeInstruction,
-                  style: const TextStyle(fontSize: 16, color: Colors.grey),
+                  AppRelease.protocol == 'pvtb'
+                      ? l10n.studyWakeHint
+                      : l10n.wakeInstruction,
+                  style: RecordStyles.hint,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 30),
                 ..._timeSlots.map(_buildTimeSlot),
                 OutlinedButton.icon(
                   onPressed: _isSaving ? null : _addTimeSlot,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _accentColor,
-                    side: BorderSide(color: _accentColor, width: 2),
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 10,
-                      horizontal: 20,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
+                  style: RecordStyles.outlined,
                   icon: const Icon(Icons.add),
                   label: Text(
                     l10n.addWakeSlot,
@@ -378,15 +363,7 @@ class _TargetWakeTimePageState extends State<TargetWakeTimePage> {
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     onPressed: _isSaving ? null : _saveData,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _primaryColor,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      elevation: 5,
-                    ),
+                    style: RecordStyles.save,
                     icon: const Icon(Icons.cloud_upload),
                     label: Text(
                       _isSaving ? l10n.saving : l10n.saveWakeSlots,

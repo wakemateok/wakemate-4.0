@@ -133,6 +133,24 @@ void main() {
     },
   );
 
+  test('web callbacks reject blank credentials before API calls', () async {
+    var calls = 0;
+    prepare((request) {
+      calls++;
+      return response({}, 400);
+    });
+    final invalid = throwsA(
+      isA<AuthException>().having((e) => e.code, 'code', 'invalid_google_token'),
+    );
+    await expectLater(google.signInWithIdToken(' '), invalid);
+    await expectLater(
+      google.linkWithIdToken(' ', 'test-current-password'),
+      invalid,
+    );
+    expect(calls, 0);
+    expect(picker.calls, 0);
+  });
+
   test('only explicit valid server configuration enables Google', () {
     for (final value in [
       null,
@@ -244,6 +262,86 @@ void main() {
     expect(auth.userId, null);
     expect(store.value, null);
   });
+
+  test(
+    'browser ID token uses the verified login endpoint, not the Android picker',
+    () async {
+      prepare((request) {
+        expect(request.url.path, '/auth/google/login');
+        expect(jsonDecode(request.body), {
+          'id_token': 'browser-credential-test',
+        });
+        return response(fixtures.pair());
+      });
+      expect(
+        await google.signIn(
+          configuration,
+          webIdToken: 'browser-credential-test',
+        ),
+        true,
+      );
+      expect(auth.userId, 'user-one');
+      expect(picker.calls, 0);
+      expect(store.value, isNot(contains('browser-credential-test')));
+    },
+  );
+
+  test(
+    'missing or rejected browser credential cannot open a session',
+    () async {
+      var calls = 0;
+      prepare((request) {
+        calls++;
+        expect(request.url.path, '/auth/google/login');
+        return response({
+          'detail': 'google_existing_account_sign_in_first',
+        }, 409);
+      });
+      for (final token in [' ', 'browser-credential-test']) {
+        await expectLater(
+          google.signIn(configuration, webIdToken: token),
+          throwsA(
+            isA<AuthException>().having(
+              (e) => e.code,
+              'code',
+              token.trim().isEmpty
+                  ? 'invalid_google_token'
+                  : 'google_existing_account_sign_in_first',
+            ),
+          ),
+        );
+      }
+      expect(calls, 1);
+      expect(picker.calls, 0);
+      expect(store.value, isNull);
+      expect(auth.userId, isNull);
+    },
+  );
+
+  test(
+    'browser link uses the active session and still requires the current password',
+    () async {
+      prepare((request) {
+        if (request.url.path == '/login/') return response(fixtures.pair());
+        expect(request.url.path, '/auth/google/link');
+        expect(request.headers['Authorization'], 'Bearer wma_1');
+        expect(jsonDecode(request.body), {
+          'id_token': 'browser-credential-test',
+          'current_password': 'test-current-password',
+        });
+        return response({'google_linked': true});
+      });
+      await auth.login('test@example.com', 'test-current-password');
+      await google.link(
+        configuration,
+        'test-current-password',
+        webIdToken: 'browser-credential-test',
+      );
+      expect(picker.calls, 0);
+      expect(auth.googleLinked, isTrue);
+      expect(store.value, isNot(contains('test-current-password')));
+    },
+  );
 
   test(
     'Google login refuses an existing identity instead of switching participants',

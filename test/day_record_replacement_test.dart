@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:my_app/api/day_record_replacement.dart';
+import 'package:my_app/api/home_data.dart';
+import 'package:my_app/api/record_sync.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -46,9 +48,11 @@ void main() {
 
   test('lost response retries the identical idempotent payload', () async {
     final bodies = <String>[];
+    final keys = <String>{};
     await save(
       MockClient((request) async {
         bodies.add(request.body);
+        keys.add(request.headers['idempotency-key']!);
         if (bodies.length == 1) throw http.ClientException('connection reset');
         return http.Response(
           '{"status":"success","ids":[1],"changed":false}',
@@ -56,9 +60,81 @@ void main() {
         );
       }),
     );
+    expect(keys, hasLength(1));
     expect(bodies.length, 2);
     expect(bodies[0], bodies[1]);
   });
+
+  test(
+    'Taipei version uses wake start and sleep end; retry key changes only for a new payload',
+    () async {
+      final day = DateTime(2026, 12, 14);
+      final snapshot = HomeSnapshot(
+        sleeps: [
+          {
+            'id': 2,
+            'sleep_start_time': '2026-12-13T14:00:00Z',
+            'sleep_end_time': '2026-12-13T16:00:00Z',
+          },
+          {
+            'id': 3,
+            'sleep_start_time': '2026-12-13T15:00:00Z',
+            'sleep_end_time': '2026-12-14T01:00:00Z',
+            'is_active': false,
+          },
+        ],
+        wakes: [
+          {
+            'id': 4,
+            'target_start_time': '2026-12-14T15:00:00Z',
+            'target_end_time': '2026-12-14T17:00:00Z',
+          },
+        ],
+        intakes: [],
+        recommendations: [],
+        hasProfile: true,
+      );
+      expect(snapshot.sleepIdsOn(day), [2]);
+      expect(snapshot.wakeIdsOn(day), [4]);
+      expect(snapshot.wakeIdsOn(day.add(const Duration(days: 1))), isEmpty);
+      final keys = <String>[];
+      final operation = RecordOperation();
+      final client = MockClient((r) async {
+        keys.add(r.headers['idempotency-key']!);
+        expect(jsonDecode(r.body)['expected_ids'], [4]);
+        return http.Response('{"detail":"record_version_conflict"}', 409);
+      });
+      for (final minute in ['00', '00', '30']) {
+        await expectLater(
+          replaceDayRecords(
+            client: client,
+            baseUrl: 'https://example.invalid',
+            endpoint: 'users_wake',
+            userId: 'test-user',
+            selectedDate: day,
+            expectedIds: snapshot.wakeIdsOn(day),
+            operation: operation,
+            periods: [
+              {
+                'start': '2026-12-14T15:00:00Z',
+                'end': '2026-12-14T17:$minute:00Z',
+              },
+            ],
+          ),
+          throwsA(
+            isA<RecordSaveException>().having(
+              (e) => e.code,
+              'code',
+              'record_version_conflict',
+            ),
+          ),
+        );
+      }
+      expect(keys, hasLength(3));
+      expect(keys.first, keys[1]);
+      expect(keys.last, isNot(keys.first));
+    },
+  );
 
   test('temporary gateway failure can retry without a delete', () async {
     var count = 0;
